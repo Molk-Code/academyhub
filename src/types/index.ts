@@ -968,6 +968,14 @@ export interface DevelopmentPlan {
   evaluation: string
   updatedAt: Timestamp
   createdAt: Timestamp
+  /** Steps a teacher last wrote; the student's next save of a step clears its entry */
+  teacherEdits?: Partial<Record<NopraStepKey, PlanTeacherEdit>>
+}
+
+export interface PlanTeacherEdit {
+  uid: string
+  name: string
+  at: Timestamp
 }
 
 export interface PlanComment {

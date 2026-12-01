@@ -685,6 +685,13 @@ service cloud.firestore {
     match /development_plans/{studentId} {
       allow read: if isSelf(studentId) || isTeacherOrAdmin();
       allow write: if isSelf(studentId);
+      // Teachers edit the plan text too, signing each step they change (teacherEdits); never delete
+      allow create, update: if isTeacherOrAdmin()
+        && request.resource.data.studentId == studentId
+        && request.resource.data.keys().hasOnly(['studentId', 'cohortId', 'situation', 'goal',
+             'obstacles', 'resources', 'action', 'evaluation', 'updatedAt', 'createdAt', 'teacherEdits'])
+        && request.resource.data.get('teacherEdits', {}).diff(resource == null ? {} : resource.data.get('teacherEdits', {}))
+             .affectedKeys().size() > 0;
     }
 
     // ── Plan comments (teacher → student feedback) ────────────────────────────

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { useLocation } from 'react-router-dom'
-import { doc, setDoc, serverTimestamp, collection, addDoc, deleteDoc, updateDoc } from 'firebase/firestore'
+import { doc, setDoc, serverTimestamp, collection, addDoc, deleteDoc, updateDoc, deleteField } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { useAuth } from '@/contexts/AuthContext'
 import { formatDistanceToNow } from 'date-fns'
@@ -147,6 +147,11 @@ function NopraTab() {
     }
   }, [plan])
 
+  const remoteStepText = plan?.[activeStep] ?? ''
+  useEffect(() => {
+    if (initialized.current && !saveTimer.current) setDraftText(remoteStepText)
+  }, [remoteStepText]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const stepComments = useMemo(
     () => comments.filter(c => c.step === activeStep),
     [comments, activeStep],
@@ -166,7 +171,11 @@ function NopraTab() {
     try {
       await setDoc(
         doc(db, 'development_plans', profile.uid),
-        { studentId: profile.uid, cohortId: cohortId ?? null, [step]: text, updatedAt: serverTimestamp() },
+        {
+          studentId: profile.uid, cohortId: cohortId ?? null, [step]: text, updatedAt: serverTimestamp(),
+          // The student's own words again: drop the teacher's mark on this step
+          ...(plan?.teacherEdits?.[step] ? { teacherEdits: { [step]: deleteField() } } : {}),
+        },
         { merge: true },
       )
       setSaveStatus('saved')
@@ -179,7 +188,7 @@ function NopraTab() {
   function handleTextChange(value: string) {
     setDraftText(value)
     if (saveTimer.current) clearTimeout(saveTimer.current)
-    saveTimer.current = setTimeout(() => savePlan(activeStep, value), 1000)
+    saveTimer.current = setTimeout(() => { saveTimer.current = null; savePlan(activeStep, value) }, 1000)
   }
 
   function handleStepChange(step: NopraStepKey) {
@@ -193,6 +202,7 @@ function NopraTab() {
   }
 
   const stepDef = STEPS.find(s => s.key === activeStep)!
+  const stepEdit = plan?.teacherEdits?.[activeStep]
 
   useEffect(() => {
     const activeEl = document.querySelector('.step-active')
@@ -259,6 +269,11 @@ function NopraTab() {
           className="input w-full resize-none text-sm"
           placeholder="Write your thoughts here…"
         />
+        {stepEdit && (
+          <p className="text-xs text-zinc-400">
+            {stepEdit.name} edited this step{stepEdit.at ? ` ${formatDistanceToNow(stepEdit.at.toDate(), { addSuffix: true })}` : ''}.
+          </p>
+        )}
       </div>
 
       {/* Teacher comments for this step */}

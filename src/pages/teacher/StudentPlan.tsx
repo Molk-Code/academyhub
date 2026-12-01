@@ -36,6 +36,10 @@ export default function StudentPlan() {
   const [strengthsDraft, setStrengthsDraft] = useState('')
   const [developmentsDraft, setDevelopmentsDraft] = useState('')
   const [assessmentSaving, setAssessmentSaving] = useState(false)
+  const [editingStep, setEditingStep] = useState(false)
+  const [stepDraft, setStepDraft] = useState('')
+  const [stepSaving, setStepSaving] = useState(false)
+  const [stepError, setStepError] = useState('')
 
   const { data: student, loading: studentLoading } = useDocument<UserDoc>('users', uid)
   const { data: plan, loading: planLoading } = useDocument<DevelopmentPlan>('development_plans', uid)
@@ -84,6 +88,33 @@ export default function StudentPlan() {
     }
   }
 
+  function changeStep(step: NopraStepKey) {
+    setActiveStep(step)
+    setEditingStep(false)
+    setStepError('')
+  }
+
+  // The teacher writes the step text; teacherEdits signs it so the student sees who changed it
+  async function saveStep() {
+    if (!profile || !uid) return
+    setStepSaving(true)
+    setStepError('')
+    try {
+      await setDoc(doc(db, 'development_plans', uid), {
+        studentId: uid,
+        ...(plan ? {} : { cohortId: student?.cohortId ?? null, createdAt: serverTimestamp() }),
+        [activeStep]: stepDraft.trim(),
+        updatedAt: serverTimestamp(),
+        teacherEdits: { [activeStep]: { uid: profile.uid, name: profile.displayName, at: serverTimestamp() } },
+      }, { merge: true })
+      setEditingStep(false)
+    } catch {
+      setStepError("Couldn't save. Check your connection and try again.")
+    } finally {
+      setStepSaving(false)
+    }
+  }
+
   async function submitComment(e: React.FormEvent) {
     e.preventDefault()
     if (!profile || !uid || !commentText.trim()) return
@@ -108,6 +139,7 @@ export default function StudentPlan() {
 
   const stepDef = STEPS.find(s => s.key === activeStep)!
   const stepContent = plan?.[activeStep]
+  const stepEdit = plan?.teacherEdits?.[activeStep]
 
   return (
     <div className="space-y-6">
@@ -140,7 +172,7 @@ export default function StudentPlan() {
             return (
               <div key={step.key} className="flex items-center">
                 <button
-                  onClick={() => setActiveStep(step.key)}
+                  onClick={() => changeStep(step.key)}
                   className={`relative flex flex-col items-center gap-1 px-3 py-2 rounded-xl transition-all ${
                     isActive
                       ? `${step.colors.light} ${step.colors.border} border-2 shadow-sm`
@@ -172,19 +204,54 @@ export default function StudentPlan() {
 
       {/* Step content */}
       <div className={`bg-zinc-900 border-2 rounded-2xl p-5 space-y-3 ${stepDef.colors.border}`}>
-        <div className="flex items-center gap-2">
-          <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white ${stepDef.colors.bg}`}>
-            {stepDef.abbrev}
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center gap-2">
+            <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white ${stepDef.colors.bg}`}>
+              {stepDef.abbrev}
+            </div>
+            <h2 className="text-base font-semibold text-zinc-100">{stepDef.label}</h2>
           </div>
-          <h2 className="text-base font-semibold text-zinc-100">{stepDef.label}</h2>
+          {!editingStep ? (
+            <button
+              onClick={() => { setStepDraft(stepContent ?? ''); setEditingStep(true) }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+            >
+              <Pencil className="w-3.5 h-3.5" /> Edit
+            </button>
+          ) : (
+            <div className="flex gap-2">
+              <button onClick={saveStep} disabled={stepSaving} className="btn-primary py-1.5 px-3 text-sm disabled:opacity-50">
+                {stepSaving ? 'Saving…' : 'Save'}
+              </button>
+              <button onClick={() => { setEditingStep(false); setStepError('') }} className="btn-secondary py-1.5 px-3 text-sm">Cancel</button>
+            </div>
+          )}
         </div>
-        {stepContent ? (
+        {editingStep ? (
+          <div className="space-y-2">
+            <textarea
+              value={stepDraft}
+              onChange={e => setStepDraft(e.target.value)}
+              rows={6}
+              className="input w-full resize-none text-sm"
+              aria-label={`${stepDef.label} for ${student?.displayName ?? 'the student'}`}
+              autoFocus
+            />
+            <p className="text-xs text-zinc-400">The student sees your changes in their plan, marked with your name.</p>
+            {stepError && <p role="alert" className="text-sm text-red-400">{stepError}</p>}
+          </div>
+        ) : stepContent ? (
           <p className="text-sm text-zinc-300 whitespace-pre-wrap bg-zinc-900/50 rounded-xl p-4 leading-relaxed">
             {stepContent}
           </p>
         ) : (
           <p className="text-sm text-zinc-400 italic py-4 text-center">
             The student hasn't written anything for this step yet.
+          </p>
+        )}
+        {stepEdit && !editingStep && (
+          <p className="text-xs text-zinc-500">
+            Edited by {stepEdit.name}{stepEdit.at ? ` · ${formatDistanceToNow(stepEdit.at.toDate(), { addSuffix: true })}` : ''}
           </p>
         )}
       </div>

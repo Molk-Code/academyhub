@@ -90,10 +90,25 @@
     // ── State ────────────────────────────────────────────────────────────────
     const params    = new URLSearchParams(location.search)
     const urlRoom   = params.get('room')   // optional URL hint for initial room
+    // The room this screen shows is kept on the device and in the address, so a
+    // reload (iPadOS reloading a sleeping app, a relaunch, a network blip)
+    // comes back to the same room instead of the overview
+    const ROOM_KEY = 'roomDisplay.roomId'
     let activeRoomId = null                // null = overview, otherwise room.id
+    try { activeRoomId = localStorage.getItem(ROOM_KEY) } catch {}
     let rooms    = []
     let bookings = []
     let now      = new Date()
+
+    function chooseRoom(id) {
+      activeRoomId = id
+      try { id ? localStorage.setItem(ROOM_KEY, id) : localStorage.removeItem(ROOM_KEY) } catch {}
+      const room = rooms.find(r => r.id === id)
+      const url  = new URL(location.href)
+      if (room) url.searchParams.set('room', room.name)
+      else url.searchParams.delete('room')
+      history.replaceState(null, '', url)
+    }
 
     // ── Nav bar ───────────────────────────────────────────────────────────────
     function renderNav() {
@@ -133,7 +148,7 @@
 
       nav.querySelectorAll('.nav-btn').forEach(btn => {
         btn.addEventListener('click', () => {
-          activeRoomId = btn.dataset.roomId || null
+          chooseRoom(btn.dataset.roomId || null)
           render()
         })
       })
@@ -284,21 +299,25 @@
     setInterval(render, 30_000)
 
     // ── Firestore listeners ──────────────────────────────────────────────────
+    let unsubs = []
     function subscribe() {
       const today = todayStr()
+      // Midnight: drop yesterday's listeners before starting today's
+      unsubs.forEach(u => u())
 
-      onSnapshot(
+      unsubs = [onSnapshot(
         query(collection(db, 'rooms'), where('isActive', '==', true)),
         snap => {
           const prev = rooms.length
           rooms = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-          // On first load, honour the URL ?room= hint
-          if (prev === 0 && urlRoom) {
-            const match = rooms.find(r =>
+          // On first load the URL ?room= hint wins over the room this screen remembers
+          if (prev === 0 && rooms.length > 0) {
+            const match = urlRoom && rooms.find(r =>
               r.name.split(' ').pop()?.toUpperCase() === urlRoom.toUpperCase() ||
               r.name.toUpperCase() === urlRoom.toUpperCase()
             )
-            if (match) activeRoomId = match.id
+            if (match) chooseRoom(match.id)
+            else if (activeRoomId && rooms.some(r => r.id === activeRoomId)) chooseRoom(activeRoomId)
           }
           render()
         },
@@ -306,7 +325,7 @@
           document.getElementById('app').innerHTML =
             `<div class="center-screen"><span class="error">Firestore error</span><span style="font-size:13px;font-family:monospace">${esc(err.message)}</span></div>`
         }
-      )
+      ),
 
       // room_slots: the public copy of room_bookings (room, time, first name)
       // that onRoomBookingWritten keeps in step; room_bookings needs sign-in
@@ -314,7 +333,7 @@
         query(collection(db, 'room_slots'), where('date', '==', today)),
         snap => { bookings = snap.docs.map(d => ({ id: d.id, ...d.data() })); render() },
         err => { console.error('room_slots listener failed', err) }
-      )
+      )]
     }
 
     subscribe()

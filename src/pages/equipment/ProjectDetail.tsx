@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import {
   collection, addDoc, updateDoc, deleteDoc, doc,
-  serverTimestamp, onSnapshot, writeBatch, getDocs, query,
+  serverTimestamp, onSnapshot, writeBatch, getDocs, getDoc, query,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { checkOutEquipmentUnits, bookingErrorMessage } from '@/lib/equipmentAvailability'
@@ -22,6 +22,8 @@ import { BorrowerPicker, borrowerIdsFor, useBorrowerCandidates } from './Borrowe
 import { ContractSignatures } from './ContractSignatures'
 import { ScanFlash, useScanFlash, NotInProjectModal, type NotInProjectData } from './ScanFeedback'
 import { RentalSummaryButton } from './RentalSummary'
+import { InfoModal } from './EquipmentInfoModal'
+import { useCohorts } from '@/lib/queries'
 import { projectSummaryInput } from '@/lib/rentalSummary'
 
 export function ProjectDetail({
@@ -44,6 +46,15 @@ export function ProjectDetail({
   )
   const { data: equipmentAll } = useCollection<EquipmentDoc>('equipment')
   const catalog = useMemo(() => new Map(equipmentAll.map(e => [e.id, e])), [equipmentAll])
+  // Tapping an item's name opens the same info card as the rental catalog
+  const [infoItem, setInfoItem] = useState<EquipmentDoc | null>(null)
+  const { all: cohorts } = useCohorts()
+  const [pricingEnabled, setPricingEnabled] = useState(true)
+  useEffect(() => {
+    getDoc(doc(db, 'settings', 'equipment'))
+      .then(snap => { if (snap.exists()) setPricingEnabled(snap.data().pricingEnabled !== false) })
+      .catch(() => {})
+  }, [])
   const { data: kits } = useCollection<KitDoc>('kits')
   const [kitPick, setKitPick] = useState('')
   const [kitBusy, setKitBusy] = useState(false)
@@ -608,6 +619,7 @@ export function ProjectDetail({
     <div style={{ maxWidth: 900, margin: '0 auto' }}>
       <ScanFlash flash={flash} />
       {notInProject && <NotInProjectModal data={notInProject} onClose={() => setNotInProject(null)} />}
+      {infoItem && <InfoModal item={infoItem} cohorts={cohorts} pricingEnabled={pricingEnabled} onClose={() => setInfoItem(null)} />}
       {showPicker && (
         <EquipmentPicker
           onClose={() => setShowPicker(false)}
@@ -936,7 +948,18 @@ export function ProjectDetail({
           {items.map(item => (
             <div key={item.id}>
               <div className={`project-item-row ${statusRowClass(item.status)}`}>
-                <span className="project-item-name">{itemDisplayName(item)}</span>
+                {catalog.get(item.equipmentId) ? (
+                  <button
+                    type="button"
+                    className="project-item-name project-item-name-link"
+                    title="Show image and info"
+                    onClick={() => setInfoItem(catalog.get(item.equipmentId) ?? null)}
+                  >
+                    {itemDisplayName(item)}
+                  </button>
+                ) : (
+                  <span className="project-item-name">{itemDisplayName(item)}</span>
+                )}
                 <span className="project-item-time">
                   {item.status === 'returned' && item.checkinTimestamp
                     ? new Date(item.checkinTimestamp).toLocaleString()

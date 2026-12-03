@@ -366,3 +366,8 @@
   .molkom-app .inv-page-actions{width:100%}
   .molkom-app .inv-page-actions>*{flex:1 1 0;padding-left:.75rem;padding-right:.75rem}
 }
+
+/* Item name in a project: tap to open the item's image and info (same card as the catalog) */
+.molkom-app .project-item-name-link{background:none;border:none;padding:0;margin:0;text-align:left;font:inherit;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(223,226,235,.25);text-underline-offset:3px}
+.molkom-app .project-item-name-link:hover,.molkom-app .project-item-name-link:focus-visible{color:#ff6b35;text-decoration-color:currentColor}
+@media (pointer:coarse){.molkom-app .project-item-name-link{min-height:44px;display:flex;align-items:center}}

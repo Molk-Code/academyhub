@@ -13,6 +13,7 @@ import { useBugReportBadge } from '@/hooks/useBugReportBadge'
 import { useFeature } from '@/hooks/useFeature'
 import type { InventoryProjectDoc, NotificationDoc } from '@/types'
 import { notificationTarget } from '@/lib/notificationLinks'
+import { BELL_NOTIFICATIONS, bellItems } from '@/lib/bellItems'
 
 // Pending-item badges (food/van/equipment requests, open bug reports, unread
 // chat) live outside the `notifications` log — they're derived counts, not
@@ -67,7 +68,7 @@ export default function NotificationInbox() {
 
   const { data: notifications } = useCollection<NotificationDoc>(
     'notifications',
-    profile ? [where('uid', '==', profile.uid), orderBy('createdAt', 'desc'), limit(4)] : [],
+    profile ? [where('uid', '==', profile.uid), orderBy('createdAt', 'desc'), limit(BELL_NOTIFICATIONS)] : [],
     !!profile,
   )
 
@@ -75,8 +76,8 @@ export default function NotificationInbox() {
   // Synthetic items (pending-item badges) are always "unseen" by nature — they
   // disappear on their own once the underlying thing is resolved — so they're
   // pinned first and count toward the bell badge alongside real unread logs.
-  const combined = [...syntheticItems, ...notifications].slice(0, 4)
-  const unread = syntheticItems.length + notifications.filter(n => !n.isRead).length
+  // The list scrolls, so reminders never push a real notice (e.g. "booking confirmed") out
+  const { items: combined, unread } = bellItems(syntheticItems, notifications)
 
   async function markRead(id: string) {
     await updateDoc(doc(db, 'notifications', id), { isRead: true })

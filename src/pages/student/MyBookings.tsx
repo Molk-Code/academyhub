@@ -176,7 +176,7 @@ function EquipmentProjectsSection({ projects, items, uid, accountName }: {
           const isOverdue = p.returnDate < today() && p.status !== 'returned' && p.status !== 'archived'
           const days = isOverdue ? overdueDays(p.returnDate) : 0
           return (
-            <div key={p.id} data-focus-id={p.id} className="bg-zinc-900 rounded-xl border border-white/10 overflow-hidden">
+            <div key={p.id} data-focus-id={p.id} data-focus-alt={p.bookingId || undefined} className="bg-zinc-900 rounded-xl border border-white/10 overflow-hidden">
               <div className="px-4 py-3 space-y-2">
                 <div className="flex items-start justify-between gap-3 flex-wrap">
                   <div className="min-w-0">

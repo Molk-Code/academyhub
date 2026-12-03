@@ -1,11 +1,12 @@
 import { useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { focusSelector } from '@/lib/focus'
 
 const MAX_WAIT_MS = 8000   // lists load from Firestore after the page appears
 
 // Notification links can name the item they are about: <page>?focus=<doc id>.
 // Mounted once near the app root. When the URL has ?focus=, waits for the
-// element marked data-focus-id="<id>" to appear, scrolls it to the middle of
+// element marked data-focus-id="<id>" (or listing it in data-focus-alt) to appear, scrolls it to the middle of
 // the screen and outlines it for a moment, then drops ?focus= from the URL so
 // a reload or back doesn't jump again.
 export default function FocusTarget() {
@@ -27,7 +28,7 @@ export default function FocusTarget() {
 
     function attempt() {
       if (cancelled) return
-      const el = document.querySelector<HTMLElement>(`[data-focus-id="${CSS.escape(id!)}"]`)
+      const el = document.querySelector<HTMLElement>(focusSelector(id!))
       if (!el) {
         if (Date.now() - started < MAX_WAIT_MS) setTimeout(attempt, 200)
         else clearParam()

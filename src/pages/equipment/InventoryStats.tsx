@@ -186,7 +186,20 @@ export function EquipmentStatusTab({
         }))
         .filter((p): p is typeof p & { proj: InventoryProjectDoc } => !!p.proj)
         .sort((a, b) => rank(a.worst) - rank(b.worst) || a.proj.name.localeCompare(b.proj.name, 'sv'))
-      return { units, total: Math.max(total, units.length), worst, worstCount: units.filter(u => u === worst).length, projects }
+      // One slot per copy, by unit number: slot 1 is unit #1 in its own state.
+      // Copies out without a number take the highest free slots, shown without one.
+      const size = Math.max(total, units.length)
+      const slots: { no: number | null; state: StatusLabel }[] = Array.from({ length: size }, (_, i) => ({ no: i + 1, state: 'Available' }))
+      const unnumbered: StatusLabel[] = []
+      for (const i of matching) {
+        const n = typeof i.unit === 'number' ? i.unit : null
+        if (n != null && n >= 1 && n <= size && slots[n - 1].state === 'Available') slots[n - 1].state = stateOf(i)
+        else unnumbered.push(stateOf(i))
+      }
+      for (let k = size - 1; k >= 0 && unnumbered.length > 0; k--) {
+        if (slots[k].state === 'Available') slots[k] = { no: null, state: unnumbered.shift()! }
+      }
+      return { units, total: size, slots, worst, worstCount: units.filter(u => u === worst).length, projects }
     }
     const catalogRows = filtered.map(e => ({
       key: e.id, name: e.name, category: e.category, manual: false, location: e.location ?? '',
@@ -253,13 +266,25 @@ export function EquipmentStatusTab({
   const categoryText = (category: string) => (
     <span style={{ color: '#ff6b35', fontSize: '.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.04em' }}>{category}</span>
   )
-  const unitsCell = ({ units, total }: Row, width: number | string = 120) => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, width }}>
+  // Each copy as a dot in its status colour with its unit number inside
+  const unitsCell = ({ units, total, slots }: Row, width: number | string = 212) => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxWidth: width }}>
       <span style={{ color: '#c8ccd5', fontSize: '.8rem', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{units.length}/{total} out</span>
       {total <= UNIT_BAR_MAX && (
-        <div style={{ display: 'flex', gap: 2 }} aria-hidden="true">
-          {Array.from({ length: total }, (_, i) => (
-            <span key={i} style={{ flex: 1, height: 6, borderRadius: 2, background: units[i] ? STATUS_STYLE[units[i]].solid : STATUS_TONE.shelf.solid }} />
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+          {slots.map(({ no, state }, i) => (
+            <span
+              key={i}
+              title={`${no != null ? `Unit #${no}` : 'Unit without a number'}: ${state === 'Available' ? 'available' : state.toLowerCase()}`}
+              style={{
+                width: 22, height: 22, borderRadius: 99, flexShrink: 0,
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                background: STATUS_STYLE[state].solid, color: '#10141a',
+                fontSize: '.6875rem', fontWeight: 750, fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {no ?? '·'}
+            </span>
           ))}
         </div>
       )}
@@ -411,7 +436,7 @@ export function EquipmentStatusTab({
       </div>
       )}
       <p style={{ margin: 0, fontSize: '.8rem', color: '#a9aeb8' }}>
-        Each block in the bar is one copy. Green: available. Blue: checked out. Yellow: damaged. Red: missing. Pink: overdue. Lavender: pending checkout.
+        Each dot is one copy, with its unit number. Green: available. Blue: checked out. Yellow: damaged. Red: missing. Pink: overdue. Lavender: pending checkout.
       </p>
     </div>
   )

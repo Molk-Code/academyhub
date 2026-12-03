@@ -626,7 +626,7 @@ export default function InventoryPage() {
   const allItems = useAllItems()
 
   // Inventory opens on its units: where every copy is right now
-  const [tab, setTab] = useState<InvTab>('units')
+  const [tab, setTab] = useState<InvTab>('projects')
   const narrow = useMediaQuery('(max-width: 640px)')
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
   const [createProject, setCreateProject] = useState(false)
@@ -751,8 +751,8 @@ export default function InventoryPage() {
 
         <div className="inv-tabs" role="tablist" aria-label="Inventory views">
           {([
-            ['units', 'Units'],
             ['projects', 'Projects'],
+            ['units', 'Units'],
             ['statistics', 'Statistics'],
             ['presets', 'Presets'],
           ] as [InvTab, string][]).map(([id, label]) => (
@@ -770,13 +770,13 @@ export default function InventoryPage() {
 
         {tab === 'units' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 24, marginTop: '1.25rem' }}>
-            {narrow && <InventoryCounter projects={activeProjects} allItems={allItems} onOpenProject={setSelectedProjectId} />}
             <EquipmentStatusTab equipment={equipment} allItems={allItems} projectMap={projectMap} onOpenProject={setSelectedProjectId} />
           </div>
         )}
 
         {tab === 'projects' && (
           <>
+            {narrow && <div style={{ marginTop: '1.25rem' }}><InventoryCounter projects={activeProjects} allItems={allItems} onOpenProject={setSelectedProjectId} /></div>}
             <div className="inv-section">
               <h2 className="inv-section-title">Active ({activeProjects.length})</h2>
               {activeProjects.length === 0

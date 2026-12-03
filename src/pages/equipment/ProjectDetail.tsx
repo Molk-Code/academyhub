@@ -22,9 +22,19 @@ import { BorrowerPicker, borrowerIdsFor, useBorrowerCandidates } from './Borrowe
 import { ContractSignatures } from './ContractSignatures'
 import { ScanFlash, useScanFlash, NotInProjectModal, type NotInProjectData } from './ScanFeedback'
 import { RentalSummaryButton } from './RentalSummary'
+import { reportClientError } from '@/lib/clientErrorReport'
 import { InfoModal } from './EquipmentInfoModal'
 import { useCohorts } from '@/lib/queries'
 import { projectSummaryInput } from '@/lib/rentalSummary'
+
+// Why a checkout scan didn't save, in a few words for the scan log
+function scanFailReason(code: string): string {
+  if (code === 'permission-denied') return 'no permission'
+  if (code === 'unavailable' || code === 'deadline-exceeded') return 'no connection'
+  if (code === 'aborted') return 'another scan got there first'
+  if (code === 'unauthenticated') return 'signed out'
+  return code ? `error: ${code}` : 'unknown error'
+}
 
 export function ProjectDetail({
   project,
@@ -378,7 +388,11 @@ export function ProjectDetail({
         })
       } catch (err) {
         console.error('Checkout scan failed', err)
-        log(displayName, 'Could not save — scan again', true)
+        // Say why, and send it to Client errors so a failing scan can be traced
+        const code = String((err as { code?: string } | null)?.code ?? '').replace(/^(firestore|functions)\//, '')
+        reportClientError(`Checkout scan failed (${code || 'no code'}): ${(err as Error | null)?.message ?? String(err)}`,
+          (err as Error | null)?.stack, `checkout scan "${text}" → ${displayName}, project ${project.id}`)
+        log(displayName, `Could not save (${scanFailReason(code)}) — scan again`, true)
         flashItem(displayName, matchedEquip?.id, 'Not saved — scan again', true)
         beep(220)
         return

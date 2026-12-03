@@ -95,11 +95,13 @@ const STATUS_SORTS: { key: StatusSortKey; label: string }[] = [
   { key: 'project',  label: 'Project' },
 ]
 // Table columns; the ones with a sort key sort when their header is clicked
+// The old Equipment Status table (Equipment, Category, Status, Project) with the units bar added
 const STATUS_COLUMNS: { header: string; sort?: StatusSortKey }[] = [
   { header: 'Equipment', sort: 'name' },
-  { header: 'Units' },
+  { header: 'Category', sort: 'category' },
   { header: 'Status', sort: 'status' },
-  { header: 'Where', sort: 'project' },
+  { header: 'Units' },
+  { header: 'Project', sort: 'project' },
 ]
 
 type UnitState = 'Overdue' | 'Damaged' | 'Missing' | 'Pending Checkout' | 'Checked Out'
@@ -135,16 +137,6 @@ function statusText(worst: StatusLabel, n: number) {
   if (worst === 'Checked Out') return 'Out'
   if (worst === 'Pending Checkout') return `${n} pending`
   return `${n} ${worst.toLowerCase()}`
-}
-
-// Shape beside the status word, so status never rests on colour alone
-function StatusIcon({ label }: { label: StatusLabel }) {
-  const common = { width: 12, height: 12, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'aria-hidden': true as const }
-  if (label === 'Overdue') return <svg {...common} strokeWidth={2.6}><path d="M12 8v5M12 17h.01" /><circle cx="12" cy="12" r="9" /></svg>
-  if (label === 'Damaged') return <svg {...common} strokeWidth={2.4}><path d="M12 3 2 20h20zM12 10v4M12 17h.01" /></svg>
-  if (label === 'Missing') return <svg {...common} strokeWidth={2.4}><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01" /></svg>
-  if (label === 'Available') return <svg {...common} strokeWidth={2.8}><path d="M20 6 9 17l-5-5" /></svg>
-  return <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 99, background: 'currentColor', flexShrink: 0 }} />
 }
 
 const UNIT_BAR_MAX = 24
@@ -186,7 +178,11 @@ export function EquipmentStatusTab({
           proj: projectMap[id],
           count: items.length,
           unitNos: items.map(i => i.unit).filter((u): u is number => typeof u === 'number').sort((a, b) => a - b),
+          // Each numbered unit with its own state, so one missing unit doesn't flag the rest
+          unitStates: items.filter(i => typeof i.unit === 'number').sort((a, b) => (a.unit as number) - (b.unit as number))
+            .map(i => ({ unit: i.unit as number, state: stateOf(i) })),
           worst: items.map(stateOf).sort((a, b) => rank(a) - rank(b))[0],
+          worstCount: items.filter(i => stateOf(i) === items.map(stateOf).sort((a, b) => rank(a) - rank(b))[0]).length,
         }))
         .filter((p): p is typeof p & { proj: InventoryProjectDoc } => !!p.proj)
         .sort((a, b) => rank(a.worst) - rank(b.worst) || a.proj.name.localeCompare(b.proj.name, 'sv'))
@@ -241,7 +237,7 @@ export function EquipmentStatusTab({
     setSort(s => s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 })
 
   type Row = typeof rows[number]
-  const nameCell = ({ name, manual, category }: Row) => (
+  const nameCell = ({ name, manual, category }: Row, withCategory = false) => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
       <span style={{ color: '#f6f7f9', fontWeight: 600, overflowWrap: 'anywhere' }}>
         {name}
@@ -251,62 +247,65 @@ export function EquipmentStatusTab({
           </span>
         )}
       </span>
-      {category && <span style={{ fontSize: '.75rem', fontWeight: 500, color: '#a9aeb8' }}>{category}</span>}
+      {withCategory && category && categoryText(category)}
     </div>
   )
-  const unitsCell = ({ units, total }: Row, width: number | string = 140) => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width }}>
-      <span style={{ color: '#f6f7f9', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{units.length}/{total} out</span>
+  const categoryText = (category: string) => (
+    <span style={{ color: '#ff6b35', fontSize: '.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.04em' }}>{category}</span>
+  )
+  const unitsCell = ({ units, total }: Row, width: number | string = 120) => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, width }}>
+      <span style={{ color: '#c8ccd5', fontSize: '.8rem', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{units.length}/{total} out</span>
       {total <= UNIT_BAR_MAX && (
-        <div style={{ display: 'flex', gap: 3 }} aria-hidden="true">
+        <div style={{ display: 'flex', gap: 2 }} aria-hidden="true">
           {Array.from({ length: total }, (_, i) => (
-            <span key={i} style={{ flex: 1, height: 8, borderRadius: 3, background: units[i] ? STATUS_STYLE[units[i]].solid : STATUS_TONE.shelf.solid }} />
+            <span key={i} style={{ flex: 1, height: 6, borderRadius: 2, background: units[i] ? STATUS_STYLE[units[i]].solid : STATUS_TONE.shelf.solid }} />
           ))}
         </div>
       )}
     </div>
   )
   const statusPill = ({ worst, worstCount }: Row) => (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 26, padding: '0 10px', borderRadius: 13, ...STATUS_STYLE[worst].chip, fontSize: '.75rem', fontWeight: 600, whiteSpace: 'nowrap' }}>
-      <StatusIcon label={worst} />{statusText(worst, worstCount)}
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: STATUS_STYLE[worst].solid, fontWeight: 600, whiteSpace: 'nowrap' }}>
+      <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, background: STATUS_STYLE[worst].solid, flexShrink: 0 }} />
+      {statusText(worst, worstCount)}
     </span>
   )
-  const whereCell = ({ projects, manual, location, units, total }: Row) => projects.length === 0
+  const whereCell = ({ projects, location }: Row) => projects.length === 0
     ? <span style={{ color: '#a9aeb8' }}>{location || '—'}</span>
     : (
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-        {projects.map(({ proj: p, count, unitNos, worst: pw }) => {
-          // Out on time stays neutral, so only problems carry colour
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
+        {projects.map(({ proj: p, count, unitNos, unitStates, worst: pw, worstCount: pn }) => {
+          // Out on time is plain; a problem gets its status dot and word
           const flagged = pw !== 'Checked Out'
           return (
             <button
               key={p.id}
               onClick={() => onOpenProject(p.id)}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 32, padding: '0 10px', borderRadius: 8, cursor: 'pointer', textAlign: 'left',
-                ...(flagged ? STATUS_STYLE[pw].chip : { background: '#262a31', color: '#dfe2eb', border: '1px solid transparent' }), fontSize: '.8rem', fontWeight: 500,
-              }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 28, background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', font: 'inherit', color: '#ff6b35' }}
             >
-              {flagged && <StatusIcon label={pw} />}
-              {p.name}
-              {(unitNos.length > 0 || count > 1) && (
-                <span style={{ color: flagged ? 'inherit' : '#a9aeb8', fontWeight: 700 }}>
-                  {unitNos.length === count ? unitNos.map(u => `#${u}`).join(' ') : `×${count}`}
+              {flagged && <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 99, background: STATUS_STYLE[pw].solid, flexShrink: 0 }} />}
+              <span>{p.name}</span>
+              {unitNos.length === count && count > 0 ? (
+                <span style={{ display: 'inline-flex', gap: 4, fontWeight: 700 }}>
+                  {unitStates.map(({ unit, state }) => (
+                    <span key={unit} style={{ color: state === 'Checked Out' ? '#a9aeb8' : STATUS_STYLE[state].solid }}>#{unit}</span>
+                  ))}
+                </span>
+              ) : count > 1 && <span style={{ color: '#a9aeb8', fontWeight: 700 }}>×{count}</span>}
+              {flagged && (
+                <span style={{ color: STATUS_STYLE[pw].solid, fontSize: '.75rem', fontWeight: 600 }}>
+                  {count > 1 ? `${pn} ` : ''}{pw === 'Pending Checkout' ? 'pending' : pw.toLowerCase()}
                 </span>
               )}
             </button>
           )
         })}
-        {!manual && total - units.length > 0 && (
-          <span style={{ display: 'inline-flex', alignItems: 'center', minHeight: 32, padding: '0 10px', borderRadius: 8, ...toneChip('shelf'), fontSize: '.8rem', fontWeight: 500 }}>
-            {total - units.length} on shelf
-          </span>
-        )}
       </div>
     )
 
   const th: React.CSSProperties = { textAlign: 'left', padding: 0, fontSize: '.75rem', fontWeight: 600, color: '#a9aeb8', whiteSpace: 'nowrap' }
-  const td: React.CSSProperties = { padding: '14px 16px', verticalAlign: 'top' }
+  const td: React.CSSProperties = { padding: '10px 16px', verticalAlign: 'top' }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -337,9 +336,13 @@ export function EquipmentStatusTab({
           : { display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         {STATUS_FILTERS.filter(f => !f.problem || filterCounts[f.key] > 0 || filter === f.key).map(f => {
           const on = filter === f.key
-          const chip = f.problem ? STATUS_STYLE[f.problem].chip
-            : f.key === 'available' ? STATUS_STYLE.Available.chip
-            : f.key === 'out' ? STATUS_STYLE['Checked Out'].chip
+          // Neutral chips with a dot in the status colour, like the table
+          const dot = f.problem ? STATUS_STYLE[f.problem].solid
+            : f.key === 'available' ? STATUS_STYLE.Available.solid
+            : f.key === 'out' ? STATUS_STYLE['Checked Out'].solid
+            : null
+          const chip = on
+            ? { background: '#262a31', color: '#f6f7f9', border: '1px solid rgba(223,226,235,.35)' }
             : { background: '#1c2026', color: '#c8ccd5', border: '1px solid rgba(223,226,235,.12)' }
           return (
             <button
@@ -351,11 +354,9 @@ export function EquipmentStatusTab({
                 display: 'inline-flex', alignItems: 'center', gap: 6,
                 minHeight: 36, padding: '0 14px', borderRadius: 18, cursor: 'pointer', fontSize: '.8rem', fontWeight: on || f.problem ? 650 : 500, whiteSpace: 'nowrap', flexShrink: 0,
                 ...chip,
-                // The selected filter gets a ring in its own colour
-                boxShadow: on ? `0 0 0 2px #10141a, 0 0 0 4px ${f.problem ? STATUS_STYLE[f.problem].solid : f.key === 'available' ? STATUS_STYLE.Available.solid : f.key === 'out' ? STATUS_STYLE['Checked Out'].solid : '#ff6b35'}` : undefined,
               }}
             >
-              {f.problem && <StatusIcon label={f.problem} />}
+              {dot && <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, background: dot, flexShrink: 0 }} />}
               {f.problem ? `${filterCounts[f.key]} ${f.label}` : `${f.label} · ${filterCounts[f.key]}`}
             </button>
           )
@@ -366,7 +367,7 @@ export function EquipmentStatusTab({
           {rows.map(r => (
             <li key={r.key} style={{ background: '#1c2026', border: '1px solid rgba(223,226,235,.08)', borderRadius: 16, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-                {nameCell(r)}
+                {nameCell(r, true)}
                 <span style={{ flexShrink: 0 }}>{statusPill(r)}</span>
               </div>
               {unitsCell(r, '100%')}
@@ -398,8 +399,9 @@ export function EquipmentStatusTab({
             {rows.map(r => (
               <tr key={r.key} style={{ borderBottom: '1px solid rgba(223,226,235,.06)' }}>
                 <td style={td}>{nameCell(r)}</td>
-                <td style={td}>{unitsCell(r)}</td>
+                <td style={td}>{r.category ? categoryText(r.category) : <span style={{ color: '#a9aeb8' }}>—</span>}</td>
                 <td style={td}>{statusPill(r)}</td>
+                <td style={td}>{unitsCell(r)}</td>
                 <td style={td}>{whereCell(r)}</td>
               </tr>
             ))}

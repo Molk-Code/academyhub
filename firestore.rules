@@ -1036,6 +1036,18 @@ service cloud.firestore {
       allow write: if (isTeacherOrAdmin()) && moduleOn('academy');
     }
 
+    // ── Actors library: everyone reads, teachers and admins keep it ───────────
+    match /actors/{actorId} {
+      allow read: if isSignedIn() && moduleOn('academy');
+      allow create, update: if isTeacherOrAdmin() && moduleOn('academy')
+        && request.resource.data.keys().hasOnly(['name', 'imageUrl', 'storagePath', 'location', 'age',
+             'email', 'phone', 'portfolioUrl', 'createdBy', 'createdAt', 'updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 120
+        && (resource != null || request.resource.data.createdBy == request.auth.uid);
+      allow delete: if isTeacherOrAdmin() && moduleOn('academy');
+    }
+
     // ── Notification inbox ────────────────────────────────────────────────────
 
     match /notifications/{notifId} {

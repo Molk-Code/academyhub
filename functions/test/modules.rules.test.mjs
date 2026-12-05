@@ -19,7 +19,7 @@ const MODULE_PATHS = {
     subjects/x1/teachers/x1 assignments/x1 tests/x1 submissions/x1 checklists/x1 progress/x1 points_log/x1
     development_plans/x1 plan_comments/x1 teacher_assessments/x1 teacher_notes/x1 todos/x1 semester_events/x1
     semester_categories/x1 prizes/x1 prize_claims/x1 resource_folders/x1 team_resources/x1 videos/x1 video_lab/x1
-    video_lab/x1/comments/x1 video_comments/x1/comments/x1 guest_teachers/x1 guest_teacher_bookings/x1
+    video_lab/x1/comments/x1 video_comments/x1/comments/x1 guest_teachers/x1 guest_teacher_bookings/x1 actors/x1
     attendance_sessions/x1 absence_reports/x1 qr_display_devices/x1 qr_display_devices/x1/live/x1
     qr_display_devices/x1/private/x1 rooms/x1 room_bookings/x1 room_slots/x1 time_blocks/x1 vehicles/x1
     minivan_bookings/x1 food_box_orders/x1 settings/booking settings/semester`.split(/\s+/),

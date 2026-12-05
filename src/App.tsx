@@ -42,6 +42,7 @@ const StudentDashboard      = lazy(() => import('@/pages/student/Dashboard'))
 const StudentCalendar       = lazy(() => import('@/pages/student/Calendar'))
 const SubjectList           = lazy(() => import('@/pages/student/SubjectList'))
 const StudentGuestTeachers  = lazy(() => import('@/pages/student/GuestTeachers'))
+const ActorsLibrary         = lazy(() => import('@/pages/shared/ActorsLibrary'))
 const StudentSubjectDetail  = lazy(() => import('@/pages/student/SubjectDetail'))
 const Prizes                = lazy(() => import('@/pages/student/Prizes'))
 const CheckIn               = lazy(() => import('@/pages/student/CheckIn'))
@@ -167,6 +168,7 @@ export default function App() {
             <Route path="/subjects"     element={<ModuleGate module="academy"><SubjectList /></ModuleGate>} />
             <Route path="/subjects/:id" element={<ModuleGate module="academy"><StudentSubjectDetail /></ModuleGate>} />
             <Route path="/guest-teachers" element={<ModuleGate module="academy"><StudentGuestTeachers /></ModuleGate>} />
+            <Route path="/actors"         element={<ModuleGate module="academy"><ActorsLibrary /></ModuleGate>} />
             <Route path="/prizes"    element={<FeatureGate feature="prizes"><Prizes /></FeatureGate>} />
             <Route path="/checkin"              element={<ModuleGate module="academy"><CheckIn /></ModuleGate>} />
             <Route path="/assignments"           element={<StudentAssignments />} />
@@ -236,6 +238,7 @@ export default function App() {
             <Route path="/teacher/equipment-requests"         element={<FeatureGate feature="equipment" redirectTo="/teacher"><EquipmentRequests /></FeatureGate>} />
             <Route path="/teacher/notebook"                   element={<ModuleGate module="academy"><Notebook /></ModuleGate>} />
             <Route path="/teacher/guest-teachers"            element={<ModuleGate module="academy"><GuestTeacherBank /></ModuleGate>} />
+            <Route path="/teacher/actors"                    element={<ModuleGate module="academy"><ActorsLibrary /></ModuleGate>} />
             <Route path="/teacher/bug-reports"               element={<MyBugReports />} />
             <Route path="/teacher/my-bookings"               element={<ModuleGate module={["academy", "rental_inventory"]}><MyBookings /></ModuleGate>} />
             <Route path="/teacher/booking/equipment"         element={<FeatureGate feature="equipment" redirectTo="/teacher"><EquipmentBookingPage /></FeatureGate>} />

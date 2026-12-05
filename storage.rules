@@ -59,6 +59,14 @@ service firebase.storage {
         && request.resource.size < 50 * 1024 * 1024;
     }
 
+    // ── Actors library pictures ──────────────────────────────────────────
+    match /actors/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isTeacherOrAdmin()
+        && (request.resource == null
+            || (request.resource.size < 10 * 1024 * 1024 && request.resource.contentType.matches('image/.*')));
+    }
+
     // ── User avatars ──────────────────────────────────────────────────────
     // Login page logos — written only by the uploadSchoolLogo function,
     // public because the login page shows them before sign-in

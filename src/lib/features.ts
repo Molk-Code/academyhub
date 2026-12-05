@@ -192,7 +192,7 @@ export function tierFromModules(m: ModuleFlags): SchoolTier | null {
 const ACADEMY_COLLECTIONS = `lessons lessonCategories lessonBlocks classrooms subjects assignments tests submissions
   checklists progress points_log development_plans plan_comments teacher_assessments teacher_notes todos
   semester_events semester_categories prizes prize_claims resource_folders team_resources videos video_lab
-  video_comments guest_teachers guest_teacher_bookings attendance_sessions absence_reports qr_display_devices
+  video_comments guest_teachers guest_teacher_bookings actors attendance_sessions absence_reports qr_display_devices
   rooms room_bookings room_slots time_blocks vehicles minivan_bookings food_box_orders`.split(/\s+/)
 const PRODUCTION_COLLECTIONS = ['productions', 'production_periods']
 const RENTAL_COLLECTIONS = `equipment equipment_categories equipment_bookings equipment_units kits inventory_presets inventory_projects

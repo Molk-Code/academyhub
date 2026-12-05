@@ -5,7 +5,7 @@ import {
   LayoutDashboard, Calendar, BookOpen,
   Trophy, LogOut, ArrowLeft, QrCode, ClipboardList, DoorOpen,
   MessageSquare, Clapperboard, Film, FolderOpen, Menu, X, ListChecks, User, ChevronDown, CalendarRange, Package, MoreHorizontal,
-  Car, UtensilsCrossed, RefreshCw, ArrowDown, ClipboardCheck, Bug, UserRound,
+  Car, UtensilsCrossed, RefreshCw, ArrowDown, ClipboardCheck, Bug, UserRound, Drama,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useSchool } from '@/contexts/SchoolContext'
@@ -285,6 +285,7 @@ export default function StudentLayout() {
         {/* Subjects — standalone, always visible */}
         {academyGate && vis?.['subjects'] !== false && <NavItem to="/subjects" icon={BookOpen} label="Subjects" onNavigate={onNavigate} />}
         {academyGate && vis?.['guestTeacherList'] !== false && <NavItem to="/guest-teachers" icon={UserRound} label="Guest Teachers" onNavigate={onNavigate} />}
+        {academyGate && vis?.['actors'] !== false && <NavItem to="/actors" icon={Drama} label="Actors Library" onNavigate={onNavigate} />}
 
         {/* Create group — only render if at least one item is visible */}
         {(canProduction && vis?.['production'] !== false) || (canVideoLab && videoLabEnabled) ? (

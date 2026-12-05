@@ -970,6 +970,18 @@ export interface DevelopmentPlan {
   createdAt: Timestamp
   /** Steps a teacher last wrote; the student's next save of a step clears its entry */
   teacherEdits?: Partial<Record<NopraStepKey, PlanTeacherEdit>>
+  /** Headline: the theme of this plan */
+  title?: string
+  /** When the Actions are due. No deadline, no reminder */
+  actionDeadline?: PlanDeadline
+}
+
+export interface PlanDeadline {
+  /** The reminder instant: date + time, or 08:00 that day when no time was set */
+  at: Timestamp
+  date: string          // 'YYYY-MM-DD'
+  time: string | null   // 'HH:mm', or null for the whole day
+  setBy: { uid: string; name: string }
 }
 
 export interface PlanTeacherEdit {

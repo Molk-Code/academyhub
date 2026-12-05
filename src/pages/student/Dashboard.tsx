@@ -19,6 +19,7 @@ import { SectionHeader, SectionLink, ShortcutPill, LessonSlateCard } from '@/com
 import LoadingSpinner   from '@/components/common/LoadingSpinner'
 import EmptyState       from '@/components/common/EmptyState'
 import Avatar           from '@/components/common/Avatar'
+import PlanDeadlineCard from '@/components/plan/PlanDeadlineCard'
 
 interface PointsLogEntry { id: string; studentId: string; points: number; reason: string; createdAt: any }
 
@@ -644,6 +645,8 @@ export default function StudentDashboard() {
           {navVis?.student?.['guide']       !== false && <ShortcutPill to="/guide"       icon={BookMarked} iconClass="text-amber-400" label="Guide" />}
         </div>
       </section>
+
+      <PlanDeadlineCard />
 
       {/* ── Semester banner ────────────────────────────────────────────────── */}
       {activeSemester && (() => {

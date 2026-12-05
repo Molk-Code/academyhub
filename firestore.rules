@@ -685,13 +685,19 @@ service cloud.firestore {
     match /development_plans/{studentId} {
       allow read: if isSelf(studentId) || isTeacherOrAdmin();
       allow write: if isSelf(studentId);
-      // Teachers edit the plan text too, signing each step they change (teacherEdits); never delete
+      // Teachers edit the plan text too, signing each step they change (teacherEdits),
+      // or set only the headline and the Actions deadline; never delete
       allow create, update: if isTeacherOrAdmin()
         && request.resource.data.studentId == studentId
         && request.resource.data.keys().hasOnly(['studentId', 'cohortId', 'situation', 'goal',
-             'obstacles', 'resources', 'action', 'evaluation', 'updatedAt', 'createdAt', 'teacherEdits'])
-        && request.resource.data.get('teacherEdits', {}).diff(resource == null ? {} : resource.data.get('teacherEdits', {}))
-             .affectedKeys().size() > 0;
+             'obstacles', 'resources', 'action', 'evaluation', 'updatedAt', 'createdAt', 'teacherEdits',
+             'title', 'actionDeadline'])
+        && (request.resource.data.get('teacherEdits', {}).diff(resource == null ? {} : resource.data.get('teacherEdits', {}))
+              .affectedKeys().size() > 0
+            || request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys()
+              .hasOnly(resource == null
+                ? ['studentId', 'cohortId', 'createdAt', 'updatedAt', 'title', 'actionDeadline']
+                : ['updatedAt', 'title', 'actionDeadline']));
     }
 
     // ── Plan comments (teacher → student feedback) ────────────────────────────

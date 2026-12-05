@@ -2,7 +2,7 @@ import { useMemo, useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import {
   CalendarDays, ChevronRight, Plus, AlertTriangle, ClipboardList, Package, BookOpen, FilePen, UserX,
-  Clapperboard, BellRing, CalendarRange, DoorOpen, Users, Boxes, GraduationCap, FileText, ArrowRight,
+  Clapperboard, BellRing, CalendarRange, DoorOpen, Users, Boxes, GraduationCap, FileText, ArrowRight, CalendarClock,
 } from 'lucide-react'
 import { SectionHeader, SectionLink, KpiCard, ShortcutPill, LessonSlateCard } from '@/components/dashboard/Ember'
 import { useAuth } from '@/contexts/AuthContext'
@@ -16,6 +16,7 @@ import { collection, onSnapshot } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import EmptyState from '@/components/common/EmptyState'
 import { sortCohorts } from '@/lib/queries'
+import { deadlineThisWeek, deadlineCountdown, formatDeadline } from '@/lib/planDeadline'
 
 function AttendanceCount({ lessonId }: { lessonId: string }) {
   const [count, setCount] = useState(0)
@@ -200,6 +201,14 @@ export default function TeacherDashboard() {
       .sort((a, b) => (b.plan.updatedAt?.toMillis?.() ?? 0) - (a.plan.updatedAt?.toMillis?.() ?? 0))
       .slice(0, 6)
   }, [allPlans, cohortStudents])
+
+  // NOPRA Actions deadlines of this teacher's students, from a week before
+  const planDeadlines = useMemo(() => allPlans
+    .filter(p => deadlineThisWeek(p.actionDeadline))
+    .map(p => ({ plan: p, deadline: p.actionDeadline!, student: cohortStudents.find(s => s.uid === p.studentId) }))
+    .filter(x => x.student)
+    .sort((a, b) => (a.deadline.at?.toMillis?.() ?? 0) - (b.deadline.at?.toMillis?.() ?? 0)),
+  [allPlans, cohortStudents])
 
   const todayStr = format(now, 'yyyy-MM-dd')
   const todayAbsences = useMemo(
@@ -464,6 +473,36 @@ export default function TeacherDashboard() {
       </div>
 
       {/* Plan activity */}
+      {planDeadlines.length > 0 && (
+        <div>
+          <SectionHeader
+            icon={CalendarClock}
+            title="NOPRA Deadlines"
+            right={<span className="text-zinc-500 font-medium">Next 7 days</span>}
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {planDeadlines.map(({ plan, deadline, student }) => student && (
+              <Link
+                key={plan.id}
+                to={`/teacher/students/${student.uid}/plan`}
+                className="flex items-center gap-3 p-3 bg-zinc-900 rounded-xl hover:bg-zinc-800 transition-colors"
+              >
+                <Avatar uid={student.uid} name={student.displayName} avatarUrl={student.avatarUrl} size="sm" enlargeable />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-zinc-100 truncate">{student.displayName}</p>
+                  {plan.title && <p className="text-xs text-zinc-300 truncate">{plan.title}</p>}
+                  <p className="text-xs text-zinc-400">
+                    <span className={deadlineCountdown(deadline) === 'Today' ? 'text-orange-300 font-semibold' : ''}>{deadlineCountdown(deadline)}</span>
+                    {' · '}{formatDeadline(deadline)}
+                  </p>
+                </div>
+                <ChevronRight className="w-4 h-4 text-zinc-300 flex-shrink-0" />
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
       {recentPlanActivity.length > 0 && (
         <div>
           <SectionHeader

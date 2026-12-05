@@ -1,11 +1,13 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { doc, setDoc, serverTimestamp, collection, addDoc, deleteDoc, updateDoc, deleteField } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { useAuth } from '@/contexts/AuthContext'
 import { formatDistanceToNow } from 'date-fns'
 import { ClipboardList, ListTodo, MessageSquare, Plus, Trash2, GripVertical, Check, ChevronRight, TrendingUp, Lightbulb } from 'lucide-react'
 import Avatar from '@/components/common/Avatar'
+import PlanTitle from '@/components/plan/PlanTitle'
+import ActionDeadline from '@/components/plan/ActionDeadline'
 import { useDocument, useCollection, where, orderBy } from '@/hooks/useFirestore'
 import type { DevelopmentPlan, PlanComment, TodoDoc, NopraStepKey, TodoCategory, TeacherAssessment } from '@/types'
 import {
@@ -125,9 +127,9 @@ function SortableTodoItem({
 
 // ── NOPRA tab ──────────────────────────────────────────────────────────────────
 
-function NopraTab() {
+function NopraTab({ initialStep = 'situation' }: { initialStep?: NopraStepKey }) {
   const { profile, cohortId } = useAuth()
-  const [activeStep, setActiveStep] = useState<NopraStepKey>('situation')
+  const [activeStep, setActiveStep] = useState<NopraStepKey>(initialStep)
   const [draftText, setDraftText] = useState('')
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [commentText, setCommentText] = useState('')
@@ -213,6 +215,8 @@ function NopraTab() {
 
   return (
     <div className="space-y-6">
+      {profile && <PlanTitle plan={plan} studentId={profile.uid} cohortId={cohortId ?? null} />}
+
       {/* Flow diagram */}
       <div className="steps-nav bg-zinc-900 border border-white/10 rounded-2xl p-4 overflow-x-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
         <div className="flex items-center gap-1 min-w-max mx-auto w-fit">
@@ -275,6 +279,9 @@ function NopraTab() {
           <p className="text-xs text-zinc-400">
             {stepEdit.name} edited this step{stepEdit.at ? ` ${formatDistanceToNow(stepEdit.at.toDate(), { addSuffix: true })}` : ''}.
           </p>
+        )}
+        {activeStep === 'action' && profile && (
+          <ActionDeadline plan={plan} studentId={profile.uid} cohortId={cohortId ?? null} />
         )}
       </div>
 
@@ -574,7 +581,11 @@ function TodoTab() {
 
 export default function MyPlan() {
   const { state: locState } = useLocation()
-  const [tab, setTab] = useState<'plan' | 'todos'>((locState as any)?.tab ?? 'todos')
+  // ?tab=plan&step=action: where the NOPRA deadline reminder and dashboard card lead
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState<'plan' | 'todos'>(params.get('tab') === 'plan' ? 'plan' : (locState as any)?.tab ?? 'todos')
+  const stepParam = params.get('step') as NopraStepKey | null
+  const initialStep = stepParam && STEPS.some(s => s.key === stepParam) ? stepParam : undefined
 
   return (
     <div className="space-y-6">
@@ -603,7 +614,7 @@ export default function MyPlan() {
         </button>
       </div>
 
-      {tab === 'todos' ? <TodoTab /> : <NopraTab />}
+      {tab === 'todos' ? <TodoTab /> : <NopraTab initialStep={initialStep} />}
     </div>
   )
 }

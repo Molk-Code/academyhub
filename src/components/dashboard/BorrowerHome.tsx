@@ -8,6 +8,7 @@ import { useProjectItems } from '@/components/equipment/ContractSignPanel'
 import { unitsSummary } from '@/pages/equipment/InventoryCounter'
 import { STATUS_TONE } from '@/lib/statusTone'
 import ContractsToSign from './ContractsToSign'
+import PlanDeadlineCard from '@/components/plan/PlanDeadlineCard'
 import type { InventoryProjectDoc } from '@/types'
 
 function fmt(d: string) {
@@ -24,6 +25,7 @@ export default function BorrowerHome({ firstName, notInClass }: { firstName: str
   const canEquipment = useFeature('equipment')
   const canChat = useFeature('chat')
   const rental = useModuleGate('rental_inventory')
+  const academy = useModuleGate('academy')
   const gear = canEquipment && rental
   const { data: projects } = useCollection<InventoryProjectDoc>(
     'inventory_projects',
@@ -45,6 +47,8 @@ export default function BorrowerHome({ firstName, notInClass }: { firstName: str
       </div>
 
       <ContractsToSign />
+
+      {academy && <PlanDeadlineCard />}
 
       {holding.length > 0 && (
         <section aria-labelledby="gear-you-have" className="space-y-2">

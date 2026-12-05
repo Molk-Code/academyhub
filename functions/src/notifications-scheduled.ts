@@ -1,5 +1,5 @@
 import { admin, functions, db, LIMITS, requireMember, requireAllowed, REGION } from './lib'
-import { sendPush, sendFcmToTokens, pushToTeachersAndAdmins, saveNotifications, tokensFor } from './notifications-core'
+import { sendPush, sendFcmToTokens, pushToTeachersAndAdmins, pushToUser, saveNotifications, tokensFor } from './notifications-core'
 import { claimOnce, stockholmDate, stockholmTime, stockholmDayBounds } from './jobs'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -278,6 +278,50 @@ export async function runEventReminders(now = new Date()) {
 export const sendEventReminders = functions.region(REGION).runWith(LIMITS).pubsub
   .schedule('every 5 minutes')
   .onRun(async () => { await runEventReminders() })
+
+// ─────────────────────────────────────────────────────────────────────────────
+// sendNopraDeadlineReminders — push "Reminder from NOPRA" to the student when
+// the Actions deadline of their development plan arrives (actionDeadline.at:
+// the chosen time, or 08:00 that day). Looks back 6 hours so a late or skipped
+// run still sends; claimOnce sends each deadline once, and a moved deadline
+// (new instant) is reminded again. A plan without a deadline gets nothing.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function nopraDeadlineText(plan: { title?: string; action?: string }, time: string | null): { title: string; body: string } {
+  const firstAction = (plan.action ?? '').split('\n').map(l => l.trim()).find(Boolean)
+  const what = (plan.title ?? '').trim() || firstAction
+  const when = time ? `Today's deadline at ${time}` : "Today's deadline"
+  return {
+    title: 'Reminder from NOPRA',
+    body: what ? `${when}: ${what.length > 100 ? `${what.slice(0, 99)}…` : what}` : `${when} for your Actions`,
+  }
+}
+
+export async function runNopraDeadlineReminders(now = new Date()) {
+  const from = admin.firestore.Timestamp.fromDate(new Date(now.getTime() - 6 * 60 * 60_000))
+  const to   = admin.firestore.Timestamp.fromDate(now)
+  const snap = await db.collection('development_plans')
+    .where('actionDeadline.at', '>=', from)
+    .where('actionDeadline.at', '<=', to)
+    .get()
+  let sent = 0
+  for (const planDoc of snap.docs) {
+    const plan = planDoc.data()
+    const deadline = plan.actionDeadline
+    const studentId: string = plan.studentId ?? planDoc.id
+    if (!deadline?.at) continue
+    const at: Date = (deadline.at as admin.firestore.Timestamp).toDate()
+    if (!(await claimOnce(`nopra-deadline__${planDoc.id}__${at.getTime()}`, { studentId }))) continue
+    const { title, body } = nopraDeadlineText(plan, deadline.time ?? null)
+    await pushToUser(studentId, title, body, '/my-plan?tab=plan&step=action', `nopra-deadline-${planDoc.id}`)
+    sent++
+  }
+  return { sent }
+}
+
+export const sendNopraDeadlineReminders = functions.region(REGION).runWith(LIMITS).pubsub
+  .schedule('every 5 minutes')
+  .onRun(async () => { await runNopraDeadlineReminders() })
 
 // ─────────────────────────────────────────────────────────────────────────────
 // dailyTeacherSummary — Mon–Fri 08:00 morning briefing push to teachers/admins

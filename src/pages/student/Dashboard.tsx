@@ -21,6 +21,7 @@ import EmptyState       from '@/components/common/EmptyState'
 import Avatar           from '@/components/common/Avatar'
 import ContractsToSign  from '@/components/dashboard/ContractsToSign'
 import BorrowerHome     from '@/components/dashboard/BorrowerHome'
+import PlanDeadlineCard from '@/components/plan/PlanDeadlineCard'
 import { useModuleGate } from '@/hooks/useModules'
 import { useViewCohortId, useCohortLessons } from '@/lib/queries'
 
@@ -635,6 +636,8 @@ export default function StudentDashboard() {
           {navVis?.student?.['guide']       !== false && <ShortcutPill to="/guide"       icon={BookMarked} iconClass="text-amber-400" label="Guide" />}
         </div>
       </section>
+
+      {academy && <PlanDeadlineCard />}
 
       {/* ── Semester banner ────────────────────────────────────────────────── */}
       {activeSemester && (() => {

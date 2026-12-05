@@ -6,6 +6,8 @@ import { useAuth } from '@/contexts/AuthContext'
 import { formatDistanceToNow } from 'date-fns'
 import { ArrowLeft, MessageSquare, ChevronRight, Send, Pencil, TrendingUp, Lightbulb } from 'lucide-react'
 import Avatar from '@/components/common/Avatar'
+import PlanTitle from '@/components/plan/PlanTitle'
+import ActionDeadline from '@/components/plan/ActionDeadline'
 import LoadingSpinner from '@/components/common/LoadingSpinner'
 import { useDocument, useCollection, where, orderBy } from '@/hooks/useFirestore'
 import type { UserDoc, DevelopmentPlan, PlanComment, NopraStepKey, TeacherAssessment } from '@/types'
@@ -162,6 +164,8 @@ export default function StudentPlan() {
         )}
       </div>
 
+      {uid && <PlanTitle plan={plan} studentId={uid} cohortId={student?.cohortId ?? null} />}
+
       {/* Flow diagram */}
       <div className="bg-zinc-900 border border-white/10 rounded-2xl p-4 overflow-x-auto">
         <div className="flex items-center gap-1 min-w-max mx-auto w-fit">
@@ -253,6 +257,9 @@ export default function StudentPlan() {
           <p className="text-xs text-zinc-500">
             Edited by {stepEdit.name}{stepEdit.at ? ` · ${formatDistanceToNow(stepEdit.at.toDate(), { addSuffix: true })}` : ''}
           </p>
+        )}
+        {activeStep === 'action' && uid && (
+          <ActionDeadline plan={plan} studentId={uid} cohortId={student?.cohortId ?? null} />
         )}
       </div>
 

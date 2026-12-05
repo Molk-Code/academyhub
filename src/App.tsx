@@ -38,6 +38,7 @@ const StudentDashboard      = lazy(() => import('@/pages/student/Dashboard'))
 const StudentCalendar       = lazy(() => import('@/pages/student/Calendar'))
 const SubjectList           = lazy(() => import('@/pages/student/SubjectList'))
 const StudentGuestTeachers  = lazy(() => import('@/pages/student/GuestTeachers'))
+const ActorsLibrary         = lazy(() => import('@/pages/shared/ActorsLibrary'))
 const StudentSubjectDetail  = lazy(() => import('@/pages/student/SubjectDetail'))
 const Prizes                = lazy(() => import('@/pages/student/Prizes'))
 const CheckIn               = lazy(() => import('@/pages/student/CheckIn'))
@@ -153,6 +154,7 @@ export default function App() {
             <Route path="/subjects"     element={<SubjectList />} />
             <Route path="/subjects/:id" element={<StudentSubjectDetail />} />
             <Route path="/guest-teachers" element={<StudentGuestTeachers />} />
+            <Route path="/actors"         element={<ActorsLibrary />} />
             <Route path="/prizes"    element={<FeatureGate feature="prizes"><Prizes /></FeatureGate>} />
             <Route path="/checkin"              element={<CheckIn />} />
             <Route path="/assignments"           element={<StudentAssignments />} />
@@ -222,6 +224,7 @@ export default function App() {
             <Route path="/teacher/equipment-requests"         element={<FeatureGate feature="equipment" redirectTo="/teacher"><EquipmentRequests /></FeatureGate>} />
             <Route path="/teacher/notebook"                   element={<Notebook />} />
             <Route path="/teacher/guest-teachers"            element={<GuestTeacherBank />} />
+            <Route path="/teacher/actors"                    element={<ActorsLibrary />} />
             <Route path="/teacher/bug-reports"               element={<MyBugReports />} />
             <Route path="/teacher/my-bookings"               element={<MyBookings />} />
             <Route path="/teacher/booking/equipment"         element={<FeatureGate feature="equipment" redirectTo="/teacher"><EquipmentBookingPage /></FeatureGate>} />

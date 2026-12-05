@@ -273,6 +273,22 @@ export interface GuestTeacherDoc {
   createdAt?: Timestamp
 }
 
+// Actors library: people students can cast, added by teachers
+export interface ActorDoc {
+  id: string
+  name: string
+  imageUrl: string | null
+  storagePath: string | null
+  location: string
+  age: number | null
+  email: string
+  phone: string
+  portfolioUrl: string
+  createdBy: string
+  createdAt?: Timestamp
+  updatedAt?: Timestamp
+}
+
 export interface LessonCategoryDoc {
   id: string
   name: string

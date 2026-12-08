@@ -393,9 +393,34 @@ function AllRoomsDisplay({
 
 // ── Root component ────────────────────────────────────────────────────────────
 
+// The room this screen shows is remembered on the device, so a reload (iPadOS
+// reloading a sleeping web app, a relaunch, a network blip) or opening the
+// plain /room-display address comes back to that room instead of the overview
+const ROOM_KEY = 'roomDisplay.roomName'
+
+function rememberedRoom(): string | null {
+  try { return localStorage.getItem(ROOM_KEY) } catch { return null }
+}
+
 export default function RoomDisplay() {
   const [searchParams, setSearchParams] = useSearchParams()
   const roomParam = searchParams.get('room')
+
+  // Choosing a room (or the overview) is what the screen remembers
+  function chooseRoom(name: string | null) {
+    try { name ? localStorage.setItem(ROOM_KEY, name) : localStorage.removeItem(ROOM_KEY) } catch { /* private mode */ }
+    setSearchParams(name ? { room: name } : {})
+  }
+
+  // Opened without ?room=: back to the remembered room. A ?room= link wins and becomes the remembered one
+  useEffect(() => {
+    if (roomParam) {
+      try { localStorage.setItem(ROOM_KEY, roomParam) } catch { /* private mode */ }
+      return
+    }
+    const remembered = rememberedRoom()
+    if (remembered) setSearchParams({ room: remembered }, { replace: true })
+  }, [roomParam]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [now,        setNow]        = useState(new Date())
   const [dayOffset,  setDayOffset]  = useState(0)   // days from today
@@ -474,7 +499,7 @@ export default function RoomDisplay() {
     : null
 
   if (singleRoom) {
-    return <SingleRoomDisplay room={singleRoom} slots={slots} bookingMap={bookingMap} todayStr={displayStr} now={now} onBack={() => setSearchParams({})} />
+    return <SingleRoomDisplay room={singleRoom} slots={slots} bookingMap={bookingMap} todayStr={displayStr} now={now} onBack={() => chooseRoom(null)} />
   }
 
   return (
@@ -493,7 +518,7 @@ export default function RoomDisplay() {
         const dMidnight     = new Date(d.getFullYear(),   d.getMonth(),   d.getDate()).getTime()
         setDayOffset(Math.round((dMidnight - todayMidnight) / 86400000))
       }}
-      onSelectRoom={r => setSearchParams({ room: r.name })}
+      onSelectRoom={r => chooseRoom(r.name)}
     />
   )
 }

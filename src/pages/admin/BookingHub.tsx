@@ -4,6 +4,7 @@ import { deleteDoc, doc, collection, addDoc, updateDoc, setDoc, serverTimestamp 
 import { Plus, Pencil, Trash2, ChevronLeft, ChevronRight, Check, X,
   ToggleLeft, ToggleRight, Building2, ChevronDown, ChevronUp, Settings2, CalendarDays, Copy, ExternalLink } from 'lucide-react'
 import { db } from '@/lib/firebase'
+import { printDocument } from '@/lib/printDocument'
 import { useAuth } from '@/contexts/AuthContext'
 import { useCollection, useDocument, where } from '@/hooks/useFirestore'
 import type { RoomBookingDoc, RoomDoc, RoomAvailabilityWindow, BookingSettingsDoc, SemesterSettingsDoc } from '@/types'
@@ -232,12 +233,7 @@ export default function BookingHub() {
 <style>body{font-family:sans-serif;padding:24px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px}th{background:#f5f5f5}h2{margin-bottom:16px}</style>
 </head><body><h2>Room Bookings – ${dateLabel}</h2>
 <table><thead><tr><th>Time</th>${headers}</tr></thead><tbody>${rows}</tbody></table></body></html>`
-    const win = window.open('', '_blank')
-    if (!win) return
-    win.document.write(html)
-    win.document.close()
-    win.focus()
-    win.print()
+    printDocument(html)
   }
 
   return (

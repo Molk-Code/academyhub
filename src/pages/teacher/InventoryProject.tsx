@@ -13,7 +13,7 @@ import { db } from '@/lib/firebase'
 import { useDocument, useCollection } from '@/hooks/useFirestore'
 import type { InventoryProjectDoc, InventoryItemDoc, EquipmentDoc } from '@/types'
 import { cn } from '@/lib/utils'
-import { buildEquipmentContractHtml } from '@/lib/equipmentContract'
+import { printEquipmentContract } from '@/lib/equipmentContract'
 import LoadingSpinner from '@/components/common/LoadingSpinner'
 import {
   Package,
@@ -326,9 +326,7 @@ export default function InventoryProject() {
 
   function printContract() {
     if (!project) return
-    const win = window.open('', '_blank')
-    if (!win) return
-    win.document.write(buildEquipmentContractHtml({
+    printEquipmentContract({
       projectName: project.name,
       borrowerName: project.borrowers.join(', '),
       signers: project.borrowers,
@@ -338,9 +336,7 @@ export default function InventoryProject() {
         product: i.equipmentName,
         time: i.checkoutTimestamp ? fmtTs(i.checkoutTimestamp) : '',
       })),
-    }))
-    win.document.close()
-    win.print()
+    })
   }
 
   // ── Filtered equipment catalog ────────────────────────────────────────────

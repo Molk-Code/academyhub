@@ -3,6 +3,7 @@
 // blank lines for signing on paper).
 
 import { cineforgeLogoDataUri as cineforgeLogo } from '@/assets/cineforgeLogoDataUri'
+import { printDocument } from '@/lib/printDocument'
 
 export interface EquipmentContractItem {
   product: string
@@ -178,12 +179,5 @@ export function buildEquipmentContractHtml(opts: EquipmentContractOptions): stri
 
 // Open the contract in a new window and print it (same flow as "Download Contract PDF")
 export function printEquipmentContract(opts: EquipmentContractOptions) {
-  const win = window.open('', '_blank')
-  if (!win) return
-  win.document.write(buildEquipmentContractHtml(opts))
-  win.document.close()
-  let printed = false
-  const doPrint = () => { if (printed) return; printed = true; win.print() }
-  win.addEventListener('load', doPrint)
-  setTimeout(doPrint, 500)
+  printDocument(buildEquipmentContractHtml(opts))
 }

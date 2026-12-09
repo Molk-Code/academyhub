@@ -14,7 +14,7 @@ import {
 import { startCameraScan, savedScanKind, saveScanKind, type ScanKind, type ScanControls } from '@/lib/cameraScanner'
 import { ScanKindToggle, BarcodeGuide, ZoomButtons } from './ScanKindToggle'
 import { QRCodeSVG } from 'qrcode.react'
-import { buildEquipmentContractHtml } from '@/lib/equipmentContract'
+import { printEquipmentContract } from '@/lib/equipmentContract'
 import { isOverdue, formatDate, overdueDays, parseScanText, scannedUnit, beep, itemDisplayName, checkoutScan, matchCheckinScan, checkoutKit, kitSummary } from './inventoryShared'
 import { kitIdFromCode } from '@/lib/kits'
 import { EquipmentPicker } from './EquipmentPicker'
@@ -601,9 +601,7 @@ export function ProjectDetail({
   }
 
   function generateContract() {
-    const win = window.open('', '_blank')
-    if (!win) return
-    win.document.write(buildEquipmentContractHtml({
+    printEquipmentContract({
       projectName: project.name,
       borrowerName: project.borrowers?.join(', ') ?? '',
       signers: project.borrowers ?? [],
@@ -613,12 +611,7 @@ export function ProjectDetail({
         product: i.equipmentName,
         time: i.checkoutTimestamp ? new Date(i.checkoutTimestamp).toLocaleString() : '',
       })),
-    }))
-    win.document.close()
-    let printed = false
-    const doPrint = () => { if (printed) return; printed = true; win.print() }
-    win.addEventListener('load', doPrint)
-    setTimeout(doPrint, 500)
+    })
   }
 
   const itemStatusClass = (s: string) =>

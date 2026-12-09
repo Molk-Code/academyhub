@@ -430,12 +430,12 @@ export default function AdminLayout() {
 
       {/* ── Desktop sidebar ────────────────────────────────────────────────── */}
       <aside className="hidden lg:flex w-64 bg-[var(--bg-surface)] flex-col shadow-xl flex-shrink-0">
-        <div className="h-16 flex items-center gap-3 px-5 border-b border-[var(--border)]">
-          <Link to="/admin/dashboard" className="flex items-center gap-3 flex-1 min-w-0">
+        <div className="h-16 flex items-center gap-1 pl-4 pr-2 border-b border-[var(--border)]">
+          <Link to="/admin/dashboard" className="flex items-center gap-2.5 flex-1 min-w-0">
             <img src={firePng} alt="CineForge" className="w-8 h-8 object-contain flex-shrink-0" />
             <div className="min-w-0">
-              <span className="text-base font-bold text-white tracking-tight">{shortName}</span>
-              <span className="block text-xs text-rose-400 -mt-0.5">Admin Portal</span>
+              <span className="text-base font-bold text-white tracking-tight block truncate" title={shortName}>{shortName}</span>
+              <span className="block text-xs text-rose-400 -mt-0.5 truncate">Admin Portal</span>
             </div>
           </Link>
           <BugReportButton />

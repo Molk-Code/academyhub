@@ -22,6 +22,7 @@ import { useContactRequestBadge } from '@/hooks/useContactRequestBadge'
 import { usePullToRefresh } from '@/hooks/usePullToRefresh'
 import { useAppBadge } from '@/hooks/useAppBadge'
 import NotificationPermissionBanner from '@/components/NotificationPermissionBanner'
+import HomeScreenGuide from '@/components/HomeScreenGuide'
 import OfflineBanner from '@/components/OfflineBanner'
 import NotificationInbox from '@/components/NotificationInbox'
 import BugReportButton from '@/components/BugReportButton'
@@ -472,6 +473,7 @@ export default function AdminLayout() {
             WebKit adds a scroller's padding to position:sticky offsets */}
         <div className="pt-header lg:hidden flex-shrink-0" aria-hidden />
         <NotificationPermissionBanner />
+        <HomeScreenGuide />
         <Suspense fallback={<AdminContentSkeleton />}>
           {isChatPage ? (
             <Outlet key={pathname} />

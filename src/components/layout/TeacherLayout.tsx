@@ -21,6 +21,7 @@ import { useBookingBadge, useBookingBadgeDetail } from '@/hooks/useBookingBadge'
 import { useCalendarInviteBadge } from '@/hooks/useCalendarInviteBadge'
 import { useAppBadge } from '@/hooks/useAppBadge'
 import NotificationPermissionBanner from '@/components/NotificationPermissionBanner'
+import HomeScreenGuide from '@/components/HomeScreenGuide'
 import NotificationInbox from '@/components/NotificationInbox'
 import BugReportButton from '@/components/BugReportButton'
 import CompleteProfileGate from '@/components/CompleteProfileGate'
@@ -388,6 +389,7 @@ export default function TeacherLayout() {
             WebKit adds a scroller's padding to position:sticky offsets */}
         <div className="pt-header lg:hidden flex-shrink-0" aria-hidden />
         <NotificationPermissionBanner />
+        <HomeScreenGuide />
         <Suspense fallback={
           <div className="p-8">
             <div className="h-8 w-48 bg-white/10 rounded-xl animate-pulse mb-2" />

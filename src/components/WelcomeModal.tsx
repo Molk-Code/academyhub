@@ -35,7 +35,6 @@ export default function WelcomeModal() {
 
         <div className="space-y-3 mb-6">
           {[
-            { icon: '📱', title: 'Install on your phone', desc: 'Tap Share → Add to Home Screen for the best experience and push notifications', href: null },
             { icon: '📅', title: 'Check your calendar', desc: 'See your upcoming lessons and deadlines', href: '/calendar' },
             { icon: '📖', title: 'Read the Production Bible', desc: 'Everything you need to know about your education', href: '/guide' },
           ].map((item, i) => (

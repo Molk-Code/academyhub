@@ -209,7 +209,7 @@ export default function Notebook() {
 
       {/* ── Note list panel ─────────────────────────────────────────────────── */}
       <aside className={cn(
-        'flex flex-col bg-zinc-900 border-r border-white/8',
+        'flex flex-col min-w-0 bg-zinc-900 border-r border-white/8',
         selected ? 'hidden lg:flex lg:w-72 xl:w-80 flex-shrink-0' : 'flex flex-1 lg:w-72 xl:w-80 lg:flex-none',
       )}>
         {/* Header */}
@@ -221,7 +221,7 @@ export default function Notebook() {
           <button aria-label="New note"
             onClick={createNote}
             disabled={creating}
-            className="w-7 h-7 flex items-center justify-center rounded-lg bg-brand-600 hover:bg-brand-500 text-white transition-colors"
+            className="w-9 h-9 flex-shrink-0 flex items-center justify-center rounded-lg bg-brand-600 hover:bg-brand-500 text-white transition-colors"
             title="New note"
           >
             <Plus className="w-4 h-4" />
@@ -264,7 +264,7 @@ export default function Notebook() {
                 </p>
                 <button
                   onClick={e => { e.stopPropagation(); deleteNote(note.id) }}
-                  className="opacity-0 group-hover:opacity-100 p-1 rounded text-zinc-500 hover:text-rose-400 transition-all flex-shrink-0"
+                  className="opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 p-1 rounded text-zinc-500 hover:text-rose-400 transition-all flex-shrink-0"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>

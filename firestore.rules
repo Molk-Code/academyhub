@@ -406,6 +406,15 @@ service cloud.firestore {
       allow write: if (isAdmin()) && moduleOn('academy');
     }
 
+    // ── NFC check-in tags ─────────────────────────────────────────────────────
+    // Names and modes only; SDM keys live in function secrets. Check-ins go
+    // through the nfcCheckIn function, which also keeps lastCounter.
+
+    match /nfc_tags/{tagId} {
+      allow read: if (isSignedIn()) && moduleOn('academy');
+      allow write: if (isAdmin()) && moduleOn('academy');
+    }
+
     // ── Attendance sessions ───────────────────────────────────────────────────
 
     // Holds the live check-in token — staff only. Displays read the token from

@@ -221,6 +221,8 @@ export interface LessonDoc {
   requiresPresence?: boolean        // false = no attendance scanning or absence penalty
   createdAt: Timestamp
   penaltiesAppliedAt?: Timestamp
+  // NFC check-in is accepted only while this is open (teacher's "Open check-in")
+  checkinWindow?: { opensAt: Timestamp; closesAt: Timestamp; openedBy: { uid: string; name: string } }
 }
 
 export interface SubjectTeacherDoc {
@@ -629,7 +631,37 @@ export interface AttendanceRecordDoc {
   studentId: string
   displayName: string
   checkedInAt: Timestamp
-  sessionId: string
+  sessionId?: string            // QR check-in
+  method?: 'nfc'                // NFC check-in (functions/src/nfc.ts)
+  assurance?: 'low' | 'high'
+  tagId?: string
+}
+
+// nfc_tags/{tagId}: check-in tags a teacher puts on the table (functions/src/nfc.ts)
+export interface NfcTagDoc {
+  id: string
+  name: string
+  mode: 'static' | 'secure'     // static = NTAG 213 (test, low assurance); secure = NTAG 424 DNA SUN
+  active: boolean
+  cohortIds?: string[]          // empty = any class
+  uid?: string                  // 14 hex chars; required for secure tags
+  lastCounter: number
+  schoolId?: string
+  createdAt?: Timestamp
+  createdBy?: string
+  lastUsedAt?: Timestamp
+}
+
+export type NfcResultCode = 'ok' | 'already_checked_in' | 'window_closed' | 'no_lesson' | 'invalid_tag' | 'replayed' | 'not_allowed'
+
+export interface NfcCheckInResult {
+  result: NfcResultCode
+  lessonId?: string
+  lessonTitle?: string
+  startTime?: number
+  endTime?: number
+  pointsAwarded?: number
+  assurance?: 'low' | 'high'
 }
 
 // ── Room Booking ──────────────────────────────────────────────────────────────

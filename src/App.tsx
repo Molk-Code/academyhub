@@ -115,6 +115,8 @@ const NavSettings       = lazy(() => import('@/pages/admin/NavSettings'))
 const ProductionRoles   = lazy(() => import('@/pages/admin/ProductionRoles'))
 const SemesterEvents    = lazy(() => import('@/pages/admin/SemesterEvents'))
 const QrDevices         = lazy(() => import('@/pages/admin/QrDevices'))
+const NfcTags           = lazy(() => import('@/pages/admin/NfcTags'))
+const NfcCheckIn        = lazy(() => import('@/pages/NfcCheckIn'))
 const GdprDashboard     = lazy(() => import('@/pages/admin/Gdpr'))
 const BugReportsPage    = lazy(() => import('@/pages/admin/BugReports'))
 const ClientErrorsPage  = lazy(() => import('@/pages/admin/ClientErrors'))
@@ -160,6 +162,8 @@ export default function App() {
           <Route path="/" element={<RoleRedirect />} />
           {/* ── Opened from a push notification while the app wasn't running */}
           <Route path="/open" element={<OpenNotificationLink />} />
+          {/* ── Tapped NFC check-in tag: works signed out (goes to login and back) */}
+          <Route path="/checkin/nfc" element={<ModuleGate module="academy"><NfcCheckIn /></ModuleGate>} />
 
           {/* ── Student ─────────────────────────────────────────────────── */}
           <Route element={<RoleRoute role={['student', 'admin']} skeleton={<StudentLayoutSkeleton />}><Suspense fallback={<StudentLayoutSkeleton />}><StudentLayout /></Suspense></RoleRoute>}>
@@ -269,6 +273,7 @@ export default function App() {
             <Route path="/admin/production-roles"   element={<ModuleGate module="production"><ProductionRoles /></ModuleGate>} />
             <Route path="/admin/semester-events"    element={<ModuleGate module="academy"><SemesterEvents /></ModuleGate>} />
             <Route path="/admin/qr-devices"         element={<FeatureGate feature="checkin_devices" redirectTo="/admin/dashboard"><QrDevices /></FeatureGate>} />
+            <Route path="/admin/nfc-tags"           element={<FeatureGate feature="checkin_devices" redirectTo="/admin/dashboard"><NfcTags /></FeatureGate>} />
             <Route path="/admin/gdpr"               element={<GdprDashboard />} />
             <Route path="/admin/bug-reports"        element={<BugReportsPage />} />
             <Route path="/admin/client-errors"      element={<ClientErrorsPage />} />

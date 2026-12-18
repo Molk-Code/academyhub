@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { addDoc, collection, deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
 import { nanoid } from 'nanoid'
+import { Link } from 'react-router-dom'
 import { db } from '@/lib/firebase'
 import { useCollection } from '@/hooks/useFirestore'
 import type { QrDisplayDeviceDoc } from '@/types'
-import { Plus, Trash2, Monitor, Copy, ExternalLink, ToggleLeft, ToggleRight } from 'lucide-react'
+import { Plus, Trash2, Monitor, Copy, ExternalLink, ToggleLeft, ToggleRight, Nfc, ChevronRight } from 'lucide-react'
 
 const MAX_DEVICES = 10
 
@@ -142,6 +143,15 @@ export default function QrDevices() {
           Manage external displays (TVs, tablets) that show rotating attendance QR codes.
         </p>
       </div>
+
+      <Link to="/admin/nfc-tags" className="card flex items-center gap-3 hover:border-white/20 transition-colors">
+        <Nfc className="w-5 h-5 text-orange-400 flex-shrink-0" aria-hidden="true" />
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-zinc-200">NFC tags</p>
+          <p className="text-xs text-zinc-500">Tags students tap to check in, alongside the QR code.</p>
+        </div>
+        <ChevronRight className="w-4 h-4 text-zinc-500 flex-shrink-0" aria-hidden="true" />
+      </Link>
 
       <UrlCard url={displayUrl} accentColor="#8b5cf6" />
 

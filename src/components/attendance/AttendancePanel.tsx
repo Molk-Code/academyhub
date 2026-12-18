@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { nanoid } from 'nanoid'
 import { X, Users, RefreshCw, Wifi, WifiOff, Monitor, ChevronDown, ExternalLink } from 'lucide-react'
 import type { AttendanceRecordDoc, QrDisplayDeviceDoc } from '@/types'
+import CheckinWindowControl from './CheckinWindowControl'
 
 const SESSION_SECS = 30
 
@@ -307,6 +308,8 @@ export default function AttendancePanel({
               </button>
             </>
           )}
+
+          <CheckinWindowControl lessonId={lessonId} />
 
           <div>
             <div className="flex items-center gap-2 mb-2">

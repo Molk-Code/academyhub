@@ -72,7 +72,10 @@ export default function Login() {
       } else if (msg.includes('deactivated')) {
         setError(msg)
       } else {
-        setError('Something went wrong. Please try again.')
+        // Keep the Firebase code visible (e.g. auth/network-request-failed) so a failure can be traced
+        const code = (e as { code?: string })?.code ?? (msg.match(/\(([a-z-]+\/[a-z0-9-]+)\)/)?.[1]) ?? (msg.includes('offline') ? 'firestore/offline' : 'unknown')
+        console.error('Sign-in failed', code, e)
+        setError(`Something went wrong (${code}). Please try again.`)
       }
     }
   }

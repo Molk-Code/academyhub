@@ -117,8 +117,8 @@ export default function NfcTags() {
       const r = await httpsCallable<{ tagId: string }, SecureTagKeys>(functions, 'regenerateNfcTagKeys')({ tagId: t.id })
       setShownKeys({ ...r.data, title: `New keys for ${t.name}` })
       setConfirmRegen(null)
-    } catch {
-      setFormError('Could not regenerate the keys.')
+    } catch (e) {
+      setFormError(`Could not regenerate the keys (${(e as { code?: string })?.code ?? 'unknown'}).`)
     } finally {
       setRegenBusy(false)
     }
@@ -131,8 +131,10 @@ export default function NfcTags() {
       await httpsCallable<{ tagId: string }, { deleted: true }>(functions, 'deleteNfcTag')({ tagId: t.id })
       setConfirmDelete(null)
       if (simTag === t.id) setSimTag('')
-    } catch {
-      setListError(`Could not delete ${t.name}.`)
+    } catch (e) {
+      const code = (e as { code?: string })?.code ?? 'unknown'
+      console.error('deleteNfcTag failed', code, e)
+      setListError(`Could not delete ${t.name} (${code}).`)
     } finally {
       setDeleteBusy(false)
     }

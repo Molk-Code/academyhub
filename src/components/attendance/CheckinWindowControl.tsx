@@ -14,7 +14,7 @@ export default function CheckinWindowControl({ lessonId }: { lessonId: string })
   const { profile } = useAuth()
   const enabled = useFeature('checkin_devices')
   const { data: lesson } = useDocument<LessonDoc>('lessons', lessonId)
-  const [minutes, setMinutes] = useState(15)
+  const [minutes, setMinutes] = useState(30)
   const [busy, setBusy] = useState(false)
   const [, setTick] = useState(0)
 

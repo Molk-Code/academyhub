@@ -204,6 +204,17 @@ test('regenerateTagKeys: the old keys stop working at once, the new ones work', 
   await assert.rejects(createSecureTag('emu-admin', { name: '  ' }), /name/)
 })
 
+test("a lesson for all classes (cohortId 'all') counts for every student; own class wins", async () => {
+  await lesson('LALL', 'all')
+  assert.equal((await tap('s1', { tag: 't-static' })).lessonId, 'LALL')
+  await lesson('LA', 'A')
+  const r = await tap('s2', { tag: 't-static' })
+  assert.equal(r.result, 'ok'); assert.equal(r.lessonId, 'LA', 'own class before all')
+  await db.doc('lessons/LALL').update({ checkinWindow: null })
+  await db.doc('lessons/LA').update({ checkinWindow: null })
+  assert.equal((await tap('s3', { tag: 't-static' })).result, 'window_closed', "an ongoing 'all' lesson with the window shut")
+})
+
 // ── Rules ─────────────────────────────────────────────────────────────────────
 
 function token(uid, role) {

@@ -192,13 +192,17 @@ async function currentLesson(cohortId: string | null, nowMs: number, anyCohort: 
   const open = openSnap.docs
     .filter(d => ms(d.data().checkinWindow?.opensAt) <= nowMs)
     .filter(d => d.data().requiresPresence !== false)
-    .filter(d => anyCohort || (cohortId && d.data().cohortId === cohortId))
-    .sort((a, b) => Math.abs(ms(a.data().startTime) - nowMs) - Math.abs(ms(b.data().startTime) - nowMs))
+    // 'all' is a lesson for every class (e.g. from the calendar sync), as elsewhere in the app
+    .filter(d => anyCohort || (cohortId && (d.data().cohortId === cohortId || d.data().cohortId === 'all')))
+    // the student's own class before 'all', then the one closest to its start
+    .sort((a, b) =>
+      Number(a.data().cohortId !== cohortId) - Number(b.data().cohortId !== cohortId) ||
+      Math.abs(ms(a.data().startTime) - nowMs) - Math.abs(ms(b.data().startTime) - nowMs))
   if (open.length) return { kind: 'open', id: open[0].id, data: open[0].data() }
   if (!cohortId) return { kind: 'none' }
 
   const near = await db.collection('lessons')
-    .where('cohortId', '==', cohortId)
+    .where('cohortId', 'in', [cohortId, 'all'])
     .where('startTime', '>=', Timestamp.fromMillis(nowMs - 12 * 3600_000))
     .where('startTime', '<=', Timestamp.fromMillis(nowMs + 30 * 60_000))
     .get()

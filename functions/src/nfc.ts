@@ -396,3 +396,21 @@ export const regenerateNfcTagKeys = functions.region(REGION).runWith(LIMITS).htt
   await requireAllowed(uid, 'nfc_keys', 10)
   return regenerateTagKeys(uid, (data ?? {}).tagId)
 })
+
+/** Deletes a tag and its keys. Attendance already recorded with the tag is kept. */
+export async function deleteTag(tagId: unknown): Promise<{ deleted: true }> {
+  if (typeof tagId !== 'string' || !TAG_ID.test(tagId)) throw new functions.https.HttpsError('invalid-argument', 'Unknown tag.')
+  const tagRef = db.collection('nfc_tags').doc(tagId)
+  if (!(await tagRef.get()).exists) throw new functions.https.HttpsError('not-found', 'Unknown tag.')
+  const batch = db.batch()
+  batch.delete(tagRef)
+  batch.delete(db.collection('nfc_tag_keys').doc(tagId))
+  await batch.commit()
+  return { deleted: true }
+}
+
+export const deleteNfcTag = functions.region(REGION).runWith(LIMITS).https.onCall(async (data, context) => {
+  const uid = requireAdmin(context)
+  await requireAllowed(uid, 'nfc_keys', 10)
+  return deleteTag((data ?? {}).tagId)
+})

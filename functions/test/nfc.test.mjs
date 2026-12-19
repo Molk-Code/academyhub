@@ -15,7 +15,7 @@ assert.ok(HOST && PROJECT.startsWith('demo-'), 'run via `firebase emulators:exec
 const DOCS = `http://${HOST}/v1/projects/${PROJECT}/databases/(default)/documents`
 
 const { db, admin } = await import('../lib/lib.js')
-const { runNfcCheckIn, sdmMac, keyFromHex, createSecureTag, regenerateTagKeys } = await import('../lib/nfc.js')
+const { runNfcCheckIn, sdmMac, keyFromHex, createSecureTag, regenerateTagKeys, deleteTag } = await import('../lib/nfc.js')
 
 const ts = d => admin.firestore.Timestamp.fromDate(d)
 const NOW = new Date('2026-12-18T09:10:00Z').getTime()
@@ -213,6 +213,19 @@ test("a lesson for all classes (cohortId 'all') counts for every student; own cl
   await db.doc('lessons/LALL').update({ checkinWindow: null })
   await db.doc('lessons/LA').update({ checkinWindow: null })
   assert.equal((await tap('s3', { tag: 't-static' })).result, 'window_closed', "an ongoing 'all' lesson with the window shut")
+})
+
+test('deleteTag: removes the tag and its keys, keeps attendance, then the tag no longer works', async () => {
+  await lesson('L1', 'A')
+  assert.equal((await tap('s1', sun(20))).result, 'ok')
+  await deleteTag('t-secure')
+  assert.equal((await db.doc('nfc_tags/t-secure').get()).exists, false)
+  assert.equal((await db.doc('nfc_tag_keys/t-secure').get()).exists, false)
+  assert.equal((await db.doc('lessons/L1/attendance/s1').get()).exists, true, 'history kept')
+  assert.equal((await tap('s2', sun(21))).result, 'invalid_tag')
+  await deleteTag('t-static')
+  assert.equal((await tap('s2', { tag: 't-static' })).result, 'invalid_tag')
+  await assert.rejects(deleteTag('t-static'), /Unknown tag/)
 })
 
 // ── Rules ─────────────────────────────────────────────────────────────────────

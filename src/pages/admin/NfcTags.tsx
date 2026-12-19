@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { doc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
 import { nanoid } from 'nanoid'
-import { ArrowLeft, Copy, Check, Nfc, Plus, ToggleLeft, ToggleRight, Play, ShieldCheck, FlaskConical, KeyRound, AlertTriangle, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Copy, Check, Nfc, Plus, ToggleLeft, ToggleRight, Play, ShieldCheck, FlaskConical, KeyRound, AlertTriangle, RefreshCw, Trash2 } from 'lucide-react'
 import { db, functions } from '@/lib/firebase'
 import { SCHOOL_ID } from '@/lib/school'
 import { useAuth } from '@/contexts/AuthContext'
@@ -77,6 +77,9 @@ export default function NfcTags() {
   const [shownKeys, setShownKeys] = useState<(SecureTagKeys & { title: string }) | null>(null)
   const [confirmRegen, setConfirmRegen] = useState<string | null>(null)
   const [regenBusy, setRegenBusy] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [listError, setListError] = useState('')
 
   const sorted = [...tags].sort((a, b) => a.name.localeCompare(b.name, 'sv'))
   const cohortName = (id: string) => cohorts.find(c => c.id === id)?.name ?? id
@@ -118,6 +121,20 @@ export default function NfcTags() {
       setFormError('Could not regenerate the keys.')
     } finally {
       setRegenBusy(false)
+    }
+  }
+
+  async function removeTag(t: NfcTagDoc) {
+    setDeleteBusy(true); setListError('')
+    try {
+      // Server-side, so the tag's keys go with it
+      await httpsCallable<{ tagId: string }, { deleted: true }>(functions, 'deleteNfcTag')({ tagId: t.id })
+      setConfirmDelete(null)
+      if (simTag === t.id) setSimTag('')
+    } catch {
+      setListError(`Could not delete ${t.name}.`)
+    } finally {
+      setDeleteBusy(false)
     }
   }
 
@@ -212,6 +229,7 @@ export default function NfcTags() {
 
       {/* List */}
       <div className="space-y-3">
+        {listError && <p className="text-sm text-rose-400">{listError}</p>}
         {sorted.length === 0 && <p className="text-sm text-zinc-500 text-center py-8">No NFC tags yet.</p>}
         {sorted.map(t => (
           <div key={t.id} className={`bg-zinc-900 rounded-2xl border border-white/10 p-5 space-y-4 ${t.active === false ? 'opacity-60' : ''}`}>
@@ -260,6 +278,21 @@ export default function NfcTags() {
                   <RefreshCw className="w-3.5 h-3.5" /> Regenerate keys
                 </button>
               )
+            )}
+            {confirmDelete === t.id ? (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 space-y-2">
+                <p className="text-xs text-rose-200">
+                  Delete {t.name}? Taps on it stop working at once{t.mode === 'secure' ? ' and its keys are deleted' : ''}. Check-ins already made with it are kept. This can't be undone.
+                </p>
+                <div className="flex gap-2">
+                  <button onClick={() => removeTag(t)} disabled={deleteBusy} className="rounded-lg bg-rose-600 hover:bg-rose-500 text-white py-1.5 px-3 text-xs font-semibold">{deleteBusy ? 'Deleting…' : 'Delete tag'}</button>
+                  <button onClick={() => setConfirmDelete(null)} className="btn-secondary py-1.5 px-3 text-xs">Cancel</button>
+                </div>
+              </div>
+            ) : (
+              <button onClick={() => setConfirmDelete(t.id)} className="flex items-center gap-1.5 text-xs text-rose-400/80 hover:text-rose-300">
+                <Trash2 className="w-3.5 h-3.5" /> Delete tag
+              </button>
             )}
             <details className="group">
               <summary className="cursor-pointer text-xs font-semibold text-zinc-300">How to write this tag</summary>

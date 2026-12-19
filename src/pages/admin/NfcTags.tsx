@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { doc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
 import { nanoid } from 'nanoid'
-import { ArrowLeft, Copy, Check, Nfc, Plus, ToggleLeft, ToggleRight, Play, ShieldCheck, FlaskConical } from 'lucide-react'
+import { ArrowLeft, Copy, Check, Nfc, Plus, ToggleLeft, ToggleRight, Play, ShieldCheck, FlaskConical, KeyRound, AlertTriangle, RefreshCw } from 'lucide-react'
 import { db, functions } from '@/lib/firebase'
 import { SCHOOL_ID } from '@/lib/school'
 import { useAuth } from '@/contexts/AuthContext'
@@ -16,8 +16,10 @@ import type { NfcTagDoc, NfcCheckInResult } from '@/types'
 
 const base = () => `${window.location.origin}/checkin/nfc`
 const staticUrl = (id: string) => `${base()}?tag=${id}`
-// What SDM fills in on every tap: 32 hex PICCData and 16 hex MAC (placeholders here)
-const SECURE_URL_TEMPLATE = () => `${base()}?p=${'0'.repeat(32)}&c=${'0'.repeat(16)}`
+// t names the tag (whose keys to use); SDM fills in the 32 hex PICCData and 16 hex MAC on every tap
+const secureUrl = (id: string) => `${base()}?t=${id}&p=${'0'.repeat(32)}&c=${'0'.repeat(16)}`
+
+interface SecureTagKeys { tagId: string; metaReadKey: string; fileReadKey: string }
 
 function CopyField({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false)
@@ -49,12 +51,12 @@ function Instructions({ mode }: { mode: NfcTagDoc['mode'] }) {
     </ol>
   ) : (
     <ol className="list-decimal pl-5 space-y-1 text-xs text-zinc-400">
-      <li>Set the tag's application keys: the <strong className="text-zinc-200">SDM meta read key</strong> and <strong className="text-zinc-200">SDM file read key</strong> must be the values stored in the function secrets NFC_META_READ_KEY and NFC_FILE_READ_KEY. Keep them out of this page and out of chat.</li>
+      <li>Set the tag's keys to this tag's <strong className="text-zinc-200">SDM meta read key</strong> and <strong className="text-zinc-200">SDM file read key</strong>, shown once when the tag was created or its keys were regenerated. Every tag has its own keys. Lost them? Use Regenerate keys and write the tag again.</li>
       <li>Write the URL above as an NDEF URL record to the NDEF file, then enable <strong className="text-zinc-200">Secure Dynamic Messaging (SDM / SUN)</strong> on that file.</li>
       <li>Mirror <strong className="text-zinc-200">encrypted PICC data</strong> (UID and read counter, encrypted with the meta read key) over the 32 zeros after <code className="text-zinc-300">p=</code>, and the <strong className="text-zinc-200">SDM MAC</strong> (file read key) over the 16 zeros after <code className="text-zinc-300">c=</code>.</li>
       <li><strong className="text-zinc-200">MAC input:</strong> set the SDM MAC input offset equal to the SDM MAC offset, so the MAC is calculated over empty input. This is the one configuration the server accepts. No encrypted file data.</li>
       <li>Enable the SDM read counter. Leave the counter limit off unless you want the tag to stop after a number of taps.</li>
-      <li>Read the tag once and enter its UID (14 hex) on this tag here, then tap it on a phone to test.</li>
+      <li>Tap it on a phone to test. The first valid tap binds the chip's UID to this tag; after that only that chip works with these keys.</li>
     </ol>
   )
 }
@@ -72,6 +74,9 @@ export default function NfcTags() {
   const [simTag, setSimTag] = useState('')
   const [simResult, setSimResult] = useState<string>('')
   const [simBusy, setSimBusy] = useState(false)
+  const [shownKeys, setShownKeys] = useState<(SecureTagKeys & { title: string }) | null>(null)
+  const [confirmRegen, setConfirmRegen] = useState<string | null>(null)
+  const [regenBusy, setRegenBusy] = useState(false)
 
   const sorted = [...tags].sort((a, b) => a.name.localeCompare(b.name, 'sv'))
   const cohortName = (id: string) => cohorts.find(c => c.id === id)?.name ?? id
@@ -80,11 +85,16 @@ export default function NfcTags() {
     setFormError('')
     const cleanUid = uid.trim().toUpperCase()
     if (!name.trim()) return setFormError('Give the tag a name.')
-    if (mode === 'secure' && !/^[0-9A-F]{14}$/.test(cleanUid)) return setFormError('A secure tag needs its UID: 14 hex characters, e.g. 04A1B2C3D4E5F6.')
     if (cleanUid && !/^[0-9A-F]{14}$/.test(cleanUid)) return setFormError('The UID is 14 hex characters.')
-    if (mode === 'secure' && tags.some(t => t.mode === 'secure' && t.uid === cleanUid)) return setFormError('A secure tag with this UID already exists.')
     setSaving(true)
     try {
+      if (mode === 'secure') {
+        // Keys are made and stored by the function; this is the only time they're shown
+        const r = await httpsCallable<{ name: string; cohortIds: string[] }, SecureTagKeys>(functions, 'createSecureNfcTag')({ name: name.trim(), cohortIds })
+        setShownKeys({ ...r.data, title: `Keys for ${name.trim()}` })
+        setName(''); setCohortIds([])
+        return
+      }
       await setDoc(doc(db, 'nfc_tags', nanoid(12)), {
         name: name.trim(), mode, active: true, cohortIds, lastCounter: 0, schoolId: SCHOOL_ID,
         ...(cleanUid ? { uid: cleanUid } : {}),
@@ -95,6 +105,19 @@ export default function NfcTags() {
       setFormError('Could not save the tag.')
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function regenerate(t: NfcTagDoc) {
+    setRegenBusy(true)
+    try {
+      const r = await httpsCallable<{ tagId: string }, SecureTagKeys>(functions, 'regenerateNfcTagKeys')({ tagId: t.id })
+      setShownKeys({ ...r.data, title: `New keys for ${t.name}` })
+      setConfirmRegen(null)
+    } catch {
+      setFormError('Could not regenerate the keys.')
+    } finally {
+      setRegenBusy(false)
     }
   }
 
@@ -113,6 +136,21 @@ export default function NfcTags() {
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
+      {shownKeys && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="nfc-keys-title">
+          <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-zinc-900 p-5 space-y-4 shadow-2xl">
+            <h2 id="nfc-keys-title" className="text-lg font-bold text-zinc-100 flex items-center gap-2"><KeyRound className="w-5 h-5 text-orange-400" /> {shownKeys.title}</h2>
+            <div className="flex gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" aria-hidden="true" />
+              <p>These keys are shown only now and can't be shown again. Copy them into TagWriter (or a password manager) before closing. Lost keys mean regenerating and rewriting the tag.</p>
+            </div>
+            <CopyField label="SDM meta read key" value={shownKeys.metaReadKey} />
+            <CopyField label="SDM file read key" value={shownKeys.fileReadKey} />
+            <CopyField label="URL to write (SDM fills in the zeros)" value={secureUrl(shownKeys.tagId)} />
+            <button onClick={() => setShownKeys(null)} className="btn-primary w-full py-2.5 text-sm">I've copied the keys</button>
+          </div>
+        </div>
+      )}
       <div>
         <Link to="/admin/qr-devices" className="inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-zinc-200 mb-3">
           <ArrowLeft className="w-4 h-4" /> Check-in Devices
@@ -139,10 +177,16 @@ export default function NfcTags() {
               <option value="secure">Secure (NTAG 424 DNA, SUN): high assurance</option>
             </select>
           </label>
-          <label className="text-xs font-semibold text-zinc-400 space-y-1">
-            <span>UID {mode === 'secure' ? '(required)' : '(optional, for the counter mirror)'}</span>
-            <input value={uid} onChange={e => setUid(e.target.value)} className="input w-full font-mono" placeholder="04A1B2C3D4E5F6" maxLength={14} />
-          </label>
+          {mode === 'static' ? (
+            <label className="text-xs font-semibold text-zinc-400 space-y-1">
+              <span>UID (optional, for the counter mirror)</span>
+              <input value={uid} onChange={e => setUid(e.target.value)} className="input w-full font-mono" placeholder="04A1B2C3D4E5F6" maxLength={14} />
+            </label>
+          ) : (
+            <p className="text-xs text-zinc-500 self-end pb-2">
+              Creates the tag with its own two keys, shown once. The chip's UID is bound on its first valid tap.
+            </p>
+          )}
           <fieldset className="text-xs font-semibold text-zinc-400 space-y-1">
             <legend>Classes (none ticked = any class)</legend>
             <div className="flex flex-wrap gap-1.5 pt-1">
@@ -161,7 +205,8 @@ export default function NfcTags() {
         </div>
         {formError && <p className="text-sm text-rose-400">{formError}</p>}
         <button onClick={addTag} disabled={saving} className="btn-primary py-2 px-4 text-sm flex items-center gap-1.5">
-          <Plus className="w-4 h-4" /> {saving ? 'Saving…' : 'Add tag'}
+          {mode === 'secure' ? <KeyRound className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+          {saving ? 'Saving…' : mode === 'secure' ? 'Create secure tag' : 'Add tag'}
         </button>
       </div>
 
@@ -188,16 +233,33 @@ export default function NfcTags() {
               </button>
             </div>
             <p className="text-xs text-zinc-500">
-              {t.uid ? <>UID <span className="font-mono text-zinc-300">{t.uid}</span> · </> : null}
+              {t.uid ? <>UID <span className="font-mono text-zinc-300">{t.uid}</span> · </> : t.mode === 'secure' ? 'UID binds on first tap · ' : null}
               {t.cohortIds?.length ? `Classes: ${t.cohortIds.map(cohortName).join(', ')}` : 'Any class'}
               {(t.lastCounter ?? 0) > 0 ? ` · last counter ${t.lastCounter}` : ''}
               {t.lastUsedAt ? ` · last used ${t.lastUsedAt.toDate().toLocaleString('sv-SE')}` : ''}
             </p>
-            <CopyField label={t.mode === 'static' ? 'URL to write' : 'URL to write (SDM fills in the zeros)'} value={t.mode === 'static' ? staticUrl(t.id) : SECURE_URL_TEMPLATE()} />
+            <CopyField label={t.mode === 'static' ? 'URL to write' : 'URL to write (SDM fills in the zeros)'} value={t.mode === 'static' ? staticUrl(t.id) : secureUrl(t.id)} />
             {t.mode === 'static' && (
               <p className="text-xs text-amber-300/80">
                 Anyone with this URL can check in while a window is open, without being in the room. Use static tags for testing only.
               </p>
+            )}
+            {t.mode === 'secure' && (
+              confirmRegen === t.id ? (
+                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 space-y-2">
+                  <p className="text-xs text-rose-200">
+                    New keys stop the tag as written from working at once. It works again after you write it with the new keys.
+                  </p>
+                  <div className="flex gap-2">
+                    <button onClick={() => regenerate(t)} disabled={regenBusy} className="btn-primary py-1.5 px-3 text-xs">{regenBusy ? 'Generating…' : 'Regenerate keys'}</button>
+                    <button onClick={() => setConfirmRegen(null)} className="btn-secondary py-1.5 px-3 text-xs">Cancel</button>
+                  </div>
+                </div>
+              ) : (
+                <button onClick={() => setConfirmRegen(t.id)} className="flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-200">
+                  <RefreshCw className="w-3.5 h-3.5" /> Regenerate keys
+                </button>
+              )
             )}
             <details className="group">
               <summary className="cursor-pointer text-xs font-semibold text-zinc-300">How to write this tag</summary>

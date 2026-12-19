@@ -7,30 +7,28 @@ import assert from 'node:assert/strict'
 import { createCipheriv } from 'node:crypto'
 
 process.env.GCLOUD_PROJECT ||= 'demo-cineforge'
-const META = '0102030405060708090a0b0c0d0e0f10'
-const FILE = '1112131415161718191a1b1c1d1e1f20'
-process.env.NFC_META_READ_KEY = META
-process.env.NFC_FILE_READ_KEY = FILE
+const META = '0102030405060708090A0B0C0D0E0F10'
+const FILE = '1112131415161718191A1B1C1D1E1F20'
 const PROJECT = process.env.GCLOUD_PROJECT
 const HOST = process.env.FIRESTORE_EMULATOR_HOST
 assert.ok(HOST && PROJECT.startsWith('demo-'), 'run via `firebase emulators:exec` against a demo- project')
 const DOCS = `http://${HOST}/v1/projects/${PROJECT}/databases/(default)/documents`
 
 const { db, admin } = await import('../lib/lib.js')
-const { runNfcCheckIn, sdmMac, keyFromHex } = await import('../lib/nfc.js')
+const { runNfcCheckIn, sdmMac, keyFromHex, createSecureTag, regenerateTagKeys } = await import('../lib/nfc.js')
 
 const ts = d => admin.firestore.Timestamp.fromDate(d)
 const NOW = new Date('2026-12-18T09:10:00Z').getTime()
 const at = min => new Date(NOW + min * 60_000)
 const UID = '04AABBCCDDEE11'
 
-// A SUN URL as an NTAG 424 DNA would mirror it: ?p=<enc PICCData>&c=<SDMMAC>, empty MAC input
-function sun(counter, uid = UID) {
+// A SUN URL as an NTAG 424 DNA would mirror it: ?t=<tagId>&p=<enc PICCData>&c=<SDMMAC>, empty MAC input
+function sun(counter, uid = UID, { t = 't-secure', meta = META, file = FILE } = {}) {
   const plain = Buffer.concat([Buffer.from([0xc7]), Buffer.from(uid, 'hex'),
     Buffer.from([counter & 0xff, (counter >> 8) & 0xff, (counter >> 16) & 0xff]), Buffer.alloc(5)])
-  const c = createCipheriv('aes-128-cbc', Buffer.from(META, 'hex'), Buffer.alloc(16)); c.setAutoPadding(false)
+  const c = createCipheriv('aes-128-cbc', Buffer.from(meta, 'hex'), Buffer.alloc(16)); c.setAutoPadding(false)
   const p = Buffer.concat([c.update(plain), c.final()]).toString('hex').toUpperCase()
-  return { p, c: sdmMac(keyFromHex(FILE), { uid, counter }).toString('hex').toUpperCase() }
+  return { t, p, c: sdmMac(keyFromHex(file), { uid, counter }).toString('hex').toUpperCase() }
 }
 
 const tap = (uid, input, now = NOW, role = 'student') => runNfcCheckIn(uid, role, input, now)
@@ -53,6 +51,7 @@ beforeEach(async () => {
   }
   await db.collection('nfc_tags').doc('t-static').set({ name: 'Table', mode: 'static', active: true, cohortIds: [], lastCounter: 0 })
   await db.collection('nfc_tags').doc('t-secure').set({ name: 'Secure', mode: 'secure', active: true, uid: UID, cohortIds: [], lastCounter: 0 })
+  await db.collection('nfc_tag_keys').doc('t-secure').set({ metaReadKey: META, fileReadKey: FILE, version: 1 })
 })
 
 test('static tag: ok once with points, then already_checked_in; points stay single', async () => {
@@ -160,6 +159,51 @@ test('concurrent taps with the same URL: only one check-in succeeds', async () =
   assert.deepEqual(results, ['ok', 'replayed'])
 })
 
+test('secure tag: t is required and must name the tag whose keys made the URL', async () => {
+  await lesson('L1', 'A')
+  const { p, c } = sun(5)
+  assert.equal((await tap('s1', { p, c })).result, 'invalid_tag', 'no t')
+  assert.equal((await tap('s1', { t: 't-static', p, c })).result, 'invalid_tag', 't of a static tag')
+  await db.collection('nfc_tags').doc('t-other').set({ name: 'Other', mode: 'secure', active: true, cohortIds: [], lastCounter: 0 })
+  await db.collection('nfc_tag_keys').doc('t-other').set({ metaReadKey: '22'.repeat(16), fileReadKey: '33'.repeat(16), version: 1 })
+  assert.equal((await tap('s1', { t: 't-other', p, c })).result, 'invalid_tag', 'another tag\'s keys')
+  await db.doc('nfc_tag_keys/t-secure').delete()
+  assert.equal((await tap('s1', { t: 't-secure', p, c })).result, 'invalid_tag', 'no keys stored')
+  assert.equal((await db.doc('nfc_tags/t-secure').get()).data().lastCounter, 0, 'nothing consumed')
+})
+
+test('createSecureTag: fresh keys returned once, first tap binds the UID, then only that chip', async () => {
+  await lesson('L1', 'A')
+  const k = await createSecureTag('emu-admin', { name: 'Room tag', cohortIds: ['A', 7] })
+  assert.match(k.metaReadKey, /^[0-9A-F]{32}$/); assert.match(k.fileReadKey, /^[0-9A-F]{32}$/)
+  assert.notEqual(k.metaReadKey, k.fileReadKey)
+  const tag = (await db.doc(`nfc_tags/${k.tagId}`).get()).data()
+  assert.equal(tag.mode, 'secure'); assert.deepEqual(tag.cohortIds, ['A']); assert.equal(tag.uid, undefined)
+  assert.equal(JSON.stringify(tag).includes(k.metaReadKey), false, 'keys are not on the readable tag doc')
+  const keys = (await db.doc(`nfc_tag_keys/${k.tagId}`).get()).data()
+  assert.equal(keys.metaReadKey, k.metaReadKey); assert.equal(keys.fileReadKey, k.fileReadKey)
+
+  const chip = '04112233445566'
+  const opts = { t: k.tagId, meta: k.metaReadKey, file: k.fileReadKey }
+  assert.equal((await tap('s1', sun(1, chip, opts))).result, 'ok')
+  assert.equal((await db.doc(`nfc_tags/${k.tagId}`).get()).data().uid, chip, 'bound on first tap')
+  assert.equal((await tap('s2', sun(2, '04999999999999', opts))).result, 'invalid_tag', 'a cloned key on another chip')
+  assert.equal((await tap('s2', sun(3, chip, opts))).result, 'ok')
+})
+
+test('regenerateTagKeys: the old keys stop working at once, the new ones work', async () => {
+  await lesson('L1', 'A')
+  assert.equal((await tap('s1', sun(10))).result, 'ok')
+  const k = await regenerateTagKeys('emu-admin', 't-secure')
+  assert.notEqual(k.metaReadKey, META)
+  const tag = (await db.doc('nfc_tags/t-secure').get()).data()
+  assert.equal(tag.keyVersion, 2); assert.equal(tag.uid, null); assert.equal(tag.lastCounter, 10)
+  assert.equal((await tap('s2', sun(11))).result, 'invalid_tag', 'old keys')
+  assert.equal((await tap('s2', sun(12, UID, { meta: k.metaReadKey, file: k.fileReadKey }))).result, 'ok', 'rewritten tag')
+  await assert.rejects(regenerateTagKeys('emu-admin', 't-static'), /Unknown secure tag/)
+  await assert.rejects(createSecureTag('emu-admin', { name: '  ' }), /name/)
+})
+
 // ── Rules ─────────────────────────────────────────────────────────────────────
 
 function token(uid, role) {
@@ -192,4 +236,10 @@ test('rules: students cannot write lessons, checkinWindow, attendance or tags', 
   assert.equal(await get(STUDENT, 'nfc_tags/t-static'), 200, 'signed-in users read tags')
   assert.equal(await patch(TEACHER, 'lessons/L1', win), 200, 'teacher opens a window')
   assert.equal(await patch(ADMIN, 'nfc_tags/t-new', { name: { stringValue: 'New' }, mode: { stringValue: 'static' } }), 200, 'admin adds a tag')
+  for (const [who, label] of [[ADMIN, 'admin'], [TEACHER, 'teacher'], [STUDENT, 'student']]) {
+    assert.equal(await get(who, 'nfc_tag_keys/t-secure'), 403, `${label} reads tag keys`)
+    assert.equal(await patch(who, 'nfc_tag_keys/t-secure', { metaReadKey: { stringValue: '00' } }), 403, `${label} writes tag keys`)
+  }
+  const list = await fetch(`${DOCS}/nfc_tag_keys`, { headers: { Authorization: `Bearer ${ADMIN}` } }).then(r => r.status)
+  assert.equal(list, 403, 'admin lists tag keys')
 })

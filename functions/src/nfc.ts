@@ -1,6 +1,5 @@
-import { createCipheriv, createDecipheriv, timingSafeEqual } from 'crypto'
-import { functions, db, LIMITS, REGION, SCHOOL_ID, requireMember, allow } from './lib'
-import { defineSecret } from 'firebase-functions/params'
+import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from 'crypto'
+import { functions, db, LIMITS, REGION, SCHOOL_ID, requireMember, allow, requireAllowed } from './lib'
 import { Timestamp } from 'firebase-admin/firestore'
 import { checkLevelUp } from './points'
 import { writePoints } from './jobs'
@@ -16,14 +15,15 @@ import { writePoints } from './jobs'
 //   static: NTAG 213, URL ?tag=<id>, optionally with the UID and counter mirror
 //           (&u=<14 hex>&n=<6 hex>). The mirror is unsigned, so the counter check
 //           is a soft check only: assurance 'low'.
-//   secure: NTAG 424 DNA with SDM/SUN (NXP AN12196), URL ?p=<PICCData>&c=<MAC>.
+//   secure: NTAG 424 DNA with SDM/SUN (NXP AN12196), URL ?t=<tagId>&p=<PICCData>&c=<MAC>.
 //           The encrypted PICCData carries the UID and a read counter, and the
-//           MAC proves the tag made it: assurance 'high'.
+//           MAC proves the tag made it: assurance 'high'. Each tag has its own
+//           keys, generated here (createSecureNfcTag) and kept in
+//           nfc_tag_keys/{tagId}, which no client can read or write; t says
+//           whose keys to use before p is decrypted.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// SDM keys (32 hex chars each). Secrets only: never in Firestore or the client.
-const NFC_META_READ_KEY = defineSecret('NFC_META_READ_KEY')
-const NFC_FILE_READ_KEY = defineSecret('NFC_FILE_READ_KEY')
+const TAG_ID = /^[A-Za-z0-9_-]{1,64}$/
 
 // ── SUN / SDM crypto (AES mode) ──────────────────────────────────────────────
 
@@ -130,7 +130,7 @@ export interface NfcCheckInResult {
   assurance?: 'low' | 'high'
 }
 
-interface NfcInput { tag?: unknown; u?: unknown; n?: unknown; p?: unknown; c?: unknown; simulate?: unknown }
+interface NfcInput { tag?: unknown; t?: unknown; u?: unknown; n?: unknown; p?: unknown; c?: unknown; simulate?: unknown }
 
 /** Same rule as resolveFeature(school, 'checkin_devices') in src/lib/features.ts (Campus excluded) */
 export function checkinDevicesOn(s: FirebaseFirestore.DocumentData): boolean {
@@ -141,27 +141,31 @@ export function checkinDevicesOn(s: FirebaseFirestore.DocumentData): boolean {
   return !s.tier || s.tier === 'studio' || s.tier === 'academy'
 }
 
-type ResolvedTag = { ref: FirebaseFirestore.DocumentReference; data: FirebaseFirestore.DocumentData; counter: number | null; assurance: 'low' | 'high' }
+type ResolvedTag = { ref: FirebaseFirestore.DocumentReference; data: FirebaseFirestore.DocumentData; counter: number | null; assurance: 'low' | 'high'; bindUid?: string }
 
 async function resolveTag(input: NfcInput, simulate: boolean): Promise<ResolvedTag | null> {
-  // secure: NTAG 424 DNA, ?p=&c=
+  // secure: NTAG 424 DNA, ?t=<tagId>&p=&c= with the tag's own keys
   if (input.p !== undefined || input.c !== undefined) {
-    const metaKey = keyFromHex(NFC_META_READ_KEY.value())
-    const fileKey = keyFromHex(NFC_FILE_READ_KEY.value())
-    if (!metaKey || !fileKey) {
-      console.error('nfcCheckIn: NFC_META_READ_KEY / NFC_FILE_READ_KEY are not set')
-      return null
-    }
-    if (!isHex(input.p, 32) || !isHex(input.c, 16)) return null
+    if (typeof input.t !== 'string' || !TAG_ID.test(input.t) || !isHex(input.p, 32) || !isHex(input.c, 16)) return null
+    const [snap, keySnap] = await Promise.all([
+      db.collection('nfc_tags').doc(input.t).get(),
+      db.collection('nfc_tag_keys').doc(input.t).get(),
+    ])
+    const data = snap.data()
+    const keys = keySnap.data()
+    if (!data || data.mode !== 'secure' || !keys) return null
+    const metaKey = keyFromHex(keys.metaReadKey)
+    const fileKey = keyFromHex(keys.fileReadKey)
+    if (!metaKey || !fileKey) return null
     const picc = decryptPiccData(metaKey, input.p)
     if (!picc || !verifySdmMac(fileKey, picc, input.c)) return null
-    const snap = await db.collection('nfc_tags').where('uid', '==', picc.uid).where('mode', '==', 'secure').limit(1).get()
-    if (snap.empty) return null
-    return { ref: snap.docs[0].ref, data: snap.docs[0].data(), counter: picc.counter, assurance: 'high' }
+    // The first valid tap binds the chip's UID; after that only that chip
+    if (data.uid && String(data.uid).toUpperCase() !== picc.uid) return null
+    return { ref: snap.ref, data, counter: picc.counter, assurance: 'high', bindUid: data.uid ? undefined : picc.uid }
   }
 
   // static: NTAG 213, ?tag=<id>[&u=<uid>&n=<counter>]
-  if (typeof input.tag !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(input.tag)) return null
+  if (typeof input.tag !== 'string' || !TAG_ID.test(input.tag)) return null
   const snap = await db.collection('nfc_tags').doc(input.tag).get()
   if (!snap.exists) return null
   const data = snap.data()!
@@ -256,6 +260,7 @@ export async function runNfcCheckIn(uid: string, role: string | undefined, input
     }
     const tagUpdate: Record<string, unknown> = { lastUsedAt: Timestamp.now() }
     if (tag.counter !== null) tagUpdate.lastCounter = tag.counter
+    if (tag.bindUid) tagUpdate.uid = tag.bindUid
     tx.update(tag.ref, tagUpdate)
 
     if (!cohortOk) return 'not_allowed' as const
@@ -285,7 +290,7 @@ export async function runNfcCheckIn(uid: string, role: string | undefined, input
 }
 
 export const nfcCheckIn = functions.region(REGION)
-  .runWith({ ...LIMITS, secrets: [NFC_META_READ_KEY, NFC_FILE_READ_KEY] })
+  .runWith(LIMITS)
   .https.onCall(async (data, context): Promise<NfcCheckInResult> => {
     const uid = await requireMember(context)
     if (!(await allow(uid, 'nfc_checkin', 10))) {
@@ -299,3 +304,65 @@ export const nfcCheckIn = functions.region(REGION)
       throw new functions.https.HttpsError('internal', 'Check-in failed. Try again.')
     }
   })
+
+// ── Secure tag keys (admin) ──────────────────────────────────────────────────
+
+export interface SecureTagKeys { tagId: string; metaReadKey: string; fileReadKey: string }
+
+const newKey = () => randomBytes(16).toString('hex').toUpperCase()
+
+function requireAdmin(context: functions.https.CallableContext): string {
+  if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Sign in required.')
+  if (context.auth.token.role !== 'admin') throw new functions.https.HttpsError('permission-denied', 'Only admins can manage NFC tags.')
+  return context.auth.uid
+}
+
+/** A secure tag with its own fresh keys. The keys are returned once and never again. */
+export async function createSecureTag(adminUid: string, input: { name?: unknown; cohortIds?: unknown }): Promise<SecureTagKeys> {
+  const name = typeof input.name === 'string' ? input.name.trim().slice(0, 120) : ''
+  if (!name) throw new functions.https.HttpsError('invalid-argument', 'Give the tag a name.')
+  const cohortIds = Array.isArray(input.cohortIds) ? input.cohortIds.filter((c): c is string => typeof c === 'string').slice(0, 50) : []
+  const tagRef = db.collection('nfc_tags').doc()
+  const keys = { metaReadKey: newKey(), fileReadKey: newKey() }
+  const batch = db.batch()
+  batch.set(tagRef, {
+    name, mode: 'secure', active: true, cohortIds, lastCounter: 0, keyVersion: 1,
+    schoolId: SCHOOL_ID, createdAt: Timestamp.now(), createdBy: adminUid,
+  })
+  batch.set(db.collection('nfc_tag_keys').doc(tagRef.id), { ...keys, version: 1, createdAt: Timestamp.now(), createdBy: adminUid })
+  await batch.commit()
+  return { tagId: tagRef.id, ...keys }
+}
+
+/**
+ * New keys for a secure tag. Taps from the chip as written now stop verifying
+ * at once; it works again once rewritten with the new keys. The UID binding
+ * is cleared so the rewritten (or a replacement) chip binds on its first tap;
+ * lastCounter stays, as the chip's read counter carries on across a rewrite.
+ */
+export async function regenerateTagKeys(adminUid: string, tagId: unknown): Promise<SecureTagKeys> {
+  if (typeof tagId !== 'string' || !TAG_ID.test(tagId)) throw new functions.https.HttpsError('invalid-argument', 'Unknown tag.')
+  const tagRef = db.collection('nfc_tags').doc(tagId)
+  const keys = { metaReadKey: newKey(), fileReadKey: newKey() }
+  await db.runTransaction(async tx => {
+    const keysRef = db.collection('nfc_tag_keys').doc(tagId)
+    const [tag, old] = await Promise.all([tx.get(tagRef), tx.get(keysRef)])
+    if (!tag.exists || tag.data()?.mode !== 'secure') throw new functions.https.HttpsError('not-found', 'Unknown secure tag.')
+    const version = Math.max(tag.data()?.keyVersion ?? 0, old.data()?.version ?? 0) + 1
+    tx.update(tagRef, { keyVersion: version, uid: null, keysRotatedAt: Timestamp.now() })
+    tx.set(keysRef, { ...keys, version, createdAt: Timestamp.now(), createdBy: adminUid })
+  })
+  return { tagId, ...keys }
+}
+
+export const createSecureNfcTag = functions.region(REGION).runWith(LIMITS).https.onCall(async (data, context) => {
+  const uid = requireAdmin(context)
+  await requireAllowed(uid, 'nfc_keys', 10)
+  return createSecureTag(uid, (data ?? {}) as { name?: unknown; cohortIds?: unknown })
+})
+
+export const regenerateNfcTagKeys = functions.region(REGION).runWith(LIMITS).https.onCall(async (data, context) => {
+  const uid = requireAdmin(context)
+  await requireAllowed(uid, 'nfc_keys', 10)
+  return regenerateTagKeys(uid, (data ?? {}).tagId)
+})

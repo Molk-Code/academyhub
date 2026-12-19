@@ -12,7 +12,7 @@ import firePng from '@/assets/fire.png'
 // Chrome as well as the installed app: signed out, it goes to the login and
 // comes back to this same URL with the tag's query string intact.
 
-const PARAMS = ['tag', 'u', 'n', 'p', 'c'] as const
+const PARAMS = ['tag', 't', 'u', 'n', 'p', 'c'] as const
 
 const MESSAGES: Record<Exclude<NfcResultCode, 'ok'>, { title: string; body: string; icon: typeof Clock; fallback?: boolean; tapAgain?: boolean }> = {
   already_checked_in: { title: 'Already checked in', body: 'You are already checked in to this lesson. Nothing more to do.', icon: CheckCircle2 },

@@ -415,6 +415,12 @@ service cloud.firestore {
       allow write: if (isAdmin()) && moduleOn('academy');
     }
 
+    // Per-tag SDM keys for secure tags: Admin SDK only (createSecureNfcTag,
+    // regenerateNfcTagKeys, nfcCheckIn). No client reads or writes, admins included.
+    match /nfc_tag_keys/{tagId} {
+      allow read, write: if false;
+    }
+
     // ── Attendance sessions ───────────────────────────────────────────────────
 
     // Holds the live check-in token — staff only. Displays read the token from

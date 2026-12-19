@@ -186,31 +186,53 @@ const ms = (t: unknown) => (t as Timestamp | undefined)?.toMillis?.() ?? 0
 
 // The student's lesson right now: one of their class with an open window; else
 // a lesson of theirs going on now (window_closed); else none.
-async function currentLesson(cohortId: string | null, nowMs: number, anyCohort: boolean): Promise<LessonPick> {
+/** What currentLesson saw, for the no_lesson diagnostic log: ids and counts only, nothing personal. */
+export interface LessonDiag {
+  step: 'no_cohort' | 'no_ongoing' | 'ongoing_window_shut' | 'found'
+  userCohortId: string | null
+  anyCohort: boolean
+  windowNotExpired: number      // query: checkinWindow.closesAt >= now
+  windowOpened: number          // ... and checkinWindow.opensAt <= now
+  presenceRequired: number      // ... and requiresPresence !== false
+  cohortMatched: number         // ... and cohortId is the student's or 'all'
+  openWindowCohortIds: string[] // cohortId of each lesson left after the presence filter
+  nearInTimeRange: number       // fallback query: class or 'all', startTime now-12h .. now+30min
+  ongoing: number               // ... ongoing and requiresPresence !== false
+}
+
+async function currentLesson(cohortId: string | null, nowMs: number, anyCohort: boolean): Promise<LessonPick & { diag: LessonDiag }> {
   const now = Timestamp.fromMillis(nowMs)
   const openSnap = await db.collection('lessons').where('checkinWindow.closesAt', '>=', now).get()
-  const open = openSnap.docs
-    .filter(d => ms(d.data().checkinWindow?.opensAt) <= nowMs)
-    .filter(d => d.data().requiresPresence !== false)
-    // 'all' is a lesson for every class (e.g. from the calendar sync), as elsewhere in the app
+  const opened = openSnap.docs.filter(d => ms(d.data().checkinWindow?.opensAt) <= nowMs)
+  const presence = opened.filter(d => d.data().requiresPresence !== false)
+  // 'all' is a lesson for every class (e.g. from the calendar sync), as elsewhere in the app
+  const open = presence
     .filter(d => anyCohort || (cohortId && (d.data().cohortId === cohortId || d.data().cohortId === 'all')))
     // the student's own class before 'all', then the one closest to its start
     .sort((a, b) =>
       Number(a.data().cohortId !== cohortId) - Number(b.data().cohortId !== cohortId) ||
       Math.abs(ms(a.data().startTime) - nowMs) - Math.abs(ms(b.data().startTime) - nowMs))
-  if (open.length) return { kind: 'open', id: open[0].id, data: open[0].data() }
-  if (!cohortId) return { kind: 'none' }
+  const diag: LessonDiag = {
+    step: 'found', userCohortId: cohortId, anyCohort,
+    windowNotExpired: openSnap.size, windowOpened: opened.length, presenceRequired: presence.length, cohortMatched: open.length,
+    openWindowCohortIds: presence.slice(0, 20).map(d => String(d.data().cohortId ?? '(none)')),
+    nearInTimeRange: 0, ongoing: 0,
+  }
+  if (open.length) return { kind: 'open', id: open[0].id, data: open[0].data(), diag }
+  if (!cohortId) return { kind: 'none', diag: { ...diag, step: 'no_cohort' } }
 
   const near = await db.collection('lessons')
     .where('cohortId', 'in', [cohortId, 'all'])
     .where('startTime', '>=', Timestamp.fromMillis(nowMs - 12 * 3600_000))
     .where('startTime', '<=', Timestamp.fromMillis(nowMs + 30 * 60_000))
     .get()
-  const ongoing = near.docs.find(d => {
+  const ongoingDocs = near.docs.filter(d => {
     const l = d.data()
     return l.requiresPresence !== false && ms(l.startTime) - 30 * 60_000 <= nowMs && nowMs <= Math.max(ms(l.endTime), ms(l.startTime))
   })
-  return ongoing ? { kind: 'closed', id: ongoing.id, data: ongoing.data() } : { kind: 'none' }
+  diag.nearInTimeRange = near.size; diag.ongoing = ongoingDocs.length
+  const ongoing = ongoingDocs[0]
+  return ongoing ? { kind: 'closed', id: ongoing.id, data: ongoing.data(), diag: { ...diag, step: 'ongoing_window_shut' } } : { kind: 'none', diag: { ...diag, step: 'no_ongoing' } }
 }
 
 // Points for a check-in, through the same idempotent path as the QR check-in
@@ -241,7 +263,7 @@ export async function runNfcCheckIn(uid: string, role: string | undefined, input
   const cohortOk = !allowed.length || simulate || (!!cohortId && allowed.includes(cohortId))
 
   // Only an admin's simulated tap without a class of their own may use any open lesson
-  const pick = cohortOk ? await currentLesson(cohortId, nowMs, simulate && !cohortId) : { kind: 'none' as const }
+  const pick: LessonPick & { diag?: LessonDiag } = cohortOk ? await currentLesson(cohortId, nowMs, simulate && !cohortId) : { kind: 'none' as const }
   const lessonInfo = (id?: string, l?: FirebaseFirestore.DocumentData) => (id && l ? {
     lessonId: id, lessonTitle: String(l.title ?? ''), startTime: ms(l.startTime), endTime: ms(l.endTime),
   } : {})
@@ -289,6 +311,10 @@ export async function runNfcCheckIn(uid: string, role: string | undefined, input
     await awardAttendancePoints(uid, pick.id!, pointsPerCheckIn)
   }
   if (outcome === 'ok') return { result: 'ok', ...info, pointsAwarded: pointsPerCheckIn, assurance: tag.assurance }
+  if (outcome === 'no_lesson' || outcome === 'window_closed') {
+    // Diagnostic: which step found nothing. Ids and counts only: no uid, names or tag data.
+    console.log(`nfcCheckIn ${outcome}`, JSON.stringify({ nowIso: new Date(nowMs).toISOString(), tagCohortIds: allowed, ...pick.diag }))
+  }
   if (outcome === 'not_allowed') return { result: 'not_allowed' }
   return { result: outcome, ...info }
 }
